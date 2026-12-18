@@ -1,12 +1,18 @@
 # Vez
 
-Agente de WhatsApp com IA para consultores de crédito consignado.
+Agente de WhatsApp com IA para consultores de crédito consignado. O motor
+local atende conversas de rotina e usa o painel para encaminhar pendências
+com o contexto já reunido.
 
-O bot atende sozinho: entende a mensagem, lembra do cliente, pergunta só o que falta,
-consulta o que precisa e responde no seu tom. Quando a pergunta envolve **valor,
-quanto libera, parcela, simulação, margem ou saldo**, ele não chuta — congela aquela
-conversa, coloca a pergunta numa **fila em ordem de chegada** e segue atendendo os
-outros. Você responde só o número; ele escreve, valida e manda.
+![Capa do Vez](.github/cover.png)
+
+- **Atendimento** — mantém o contexto da conversa e pede um dado por mensagem.
+- **Fila de consultores** — encaminha perguntas sobre valores e registra a resposta do consultor.
+- **Painel** — reúne conversas, rascunhos, pendências e atividade do motor.
+
+[Iniciar o projeto](#como-iniciar) · [Configurar o ambiente](#variáveis-de-ambiente) · [Rodar os testes](#testes)
+
+**Stack** — Next.js, TypeScript, Node.js, Supabase e Evolution API.
 
 ## A regra de ouro
 
@@ -90,8 +96,8 @@ npm run dev --prefix painel
 npm start --prefix motor
 ```
 
-Antes de reclamar de qualquer coisa, rode o diagnóstico — ele confere .env, Ollama,
-login, tabelas, colunas e a regra de ouro, e diz exatamente o que fazer:
+O diagnóstico confere as variáveis de ambiente, o Ollama, o login e o banco.
+Rode-o para identificar a configuração que precisa de ajuste.
 
 ```bash
 npm run diagnostico --prefix motor
@@ -638,7 +644,7 @@ O `motor/` fica de fora do deploy: ele só existe na máquina do consultor.
 ## Estrutura
 
 ```
-banco/            SQL: tabelas, RLS, migrations 01–18
+banco/            SQL: tabelas, RLS e migrations
 painel/           Next.js 16 + TypeScript + Tailwind v4
   app/(painel)/   fila, rascunhos, conversas, atividade, meu-jeito, listas, conexão, conta
   components/     marca, ui, fila, painel, conta, conversas, rascunhos, conexão
