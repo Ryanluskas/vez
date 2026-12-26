@@ -17,7 +17,7 @@ import { criarTravas } from "../src/travas.js";
 */
 
 const TEL_AUTORIZADO = "5562999990001";
-const TEL_NAO_AUTORIZADO = "5511988887777";
+const TEL_NAO_AUTORIZADO = "5511999990001"; // Mesmo número local, outro DDD.
 
 test("Critério 1: Número autorizado tem permissão para receber resposta", () => {
   const envOriginal = process.env.PILOTO_TELEFONES_AUTORIZADOS;
@@ -27,7 +27,8 @@ test("Critério 1: Número autorizado tem permissão para receber resposta", () 
     assert.equal(checagem.bloqueado, false, "Número autorizado NÃO deve ser bloqueado");
     assert.equal(telefoneAutorizadoNoPiloto(TEL_AUTORIZADO), true);
   } finally {
-    process.env.PILOTO_TELEFONES_AUTORIZADOS = envOriginal;
+    if (envOriginal === undefined) delete process.env.PILOTO_TELEFONES_AUTORIZADOS;
+    else process.env.PILOTO_TELEFONES_AUTORIZADOS = envOriginal;
   }
 });
 
@@ -40,7 +41,8 @@ test("Critério 2: Número não autorizado NÃO recebe resposta automática", ()
     assert.match(checagem.motivo, /allowlist/i);
     assert.equal(telefoneAutorizadoNoPiloto(TEL_NAO_AUTORIZADO), false);
   } finally {
-    process.env.PILOTO_TELEFONES_AUTORIZADOS = envOriginal;
+    if (envOriginal === undefined) delete process.env.PILOTO_TELEFONES_AUTORIZADOS;
+    else process.env.PILOTO_TELEFONES_AUTORIZADOS = envOriginal;
   }
 });
 
@@ -91,7 +93,8 @@ test("Critério 5: Reinicialização do motor (nova instância) preserva proteç
     assert.equal(autorizado, true, "Número autorizado deve continuar liberado");
     assert.equal(naoAutorizado, false, "Número não autorizado deve continuar bloqueado após restart");
   } finally {
-    process.env.PILOTO_TELEFONES_AUTORIZADOS = envOriginal;
+    if (envOriginal === undefined) delete process.env.PILOTO_TELEFONES_AUTORIZADOS;
+    else process.env.PILOTO_TELEFONES_AUTORIZADOS = envOriginal;
   }
 });
 
@@ -101,7 +104,7 @@ test("Critério 6: Follow-ups e workers não contornam a allowlist", async () =>
     process.env.PILOTO_TELEFONES_AUTORIZADOS = TEL_AUTORIZADO;
 
     const { criarSeguimento } = await import("../src/seguimento.js");
-    const agora = new Date();
+    const agora = new Date(2026, 10, 10, 14);
     const seteHorasAtras = new Date(agora.getTime() - 7 * 60 * 60 * 1000).toISOString();
 
     const conversas = [
@@ -161,15 +164,14 @@ test("Critério 6: Follow-ups e workers não contornam a allowlist", async () =>
     const maestroMock = { clientePara: () => ({ sendMessage: async () => {} }) };
     const seguimento = criarSeguimento({ supabase: supabaseMock, maestro: maestroMock, userId: "u1" });
 
-    const horarioComercial = new Date();
-    horarioComercial.setHours(14, 0, 0, 0);
-    await seguimento.varrerSugestoes(horarioComercial);
+    await seguimento.varrerSugestoes(agora);
 
     // O worker DEVE sugerir apenas para o número autorizado
     assert.equal(solicitacoes.length, 1);
     assert.equal(solicitacoes[0].id_conversa, "conv_aut");
   } finally {
-    process.env.PILOTO_TELEFONES_AUTORIZADOS = envOriginal;
+    if (envOriginal === undefined) delete process.env.PILOTO_TELEFONES_AUTORIZADOS;
+    else process.env.PILOTO_TELEFONES_AUTORIZADOS = envOriginal;
   }
 });
 
@@ -191,4 +193,24 @@ test("Critério 8: O motor respeita o handoff (aguardando_voce)", () => {
 
   assert.equal(dec.acao, ACOES.AGUARDAR);
   assert.match(dec.motivo, /já existe pergunta esperando você/i);
+});
+
+test("Piloto exige DDD e número completo, inclusive o nono dígito", (t) => {
+  const anterior = process.env.PILOTO_TELEFONES_AUTORIZADOS;
+  t.after(() => {
+    if (anterior === undefined) delete process.env.PILOTO_TELEFONES_AUTORIZADOS;
+    else process.env.PILOTO_TELEFONES_AUTORIZADOS = anterior;
+  });
+  process.env.PILOTO_TELEFONES_AUTORIZADOS = "+55 (62) 99999-0001, (55) 3222-1111";
+  assert.equal(telefoneAutorizadoNoPiloto("62999990001"), true);
+  assert.equal(telefoneAutorizadoNoPiloto("555532221111"), true);
+  for (const numero of ["99990001", "6299990001", "5511999990001", "4462999990001", "5562999990001@g.us", "abc62999990001"]) {
+    assert.equal(telefoneAutorizadoNoPiloto(numero), false, numero);
+  }
+  process.env.PILOTO_TELEFONES_AUTORIZADOS = "99990001,abc62999990001";
+  assert.equal(estaEmModoPiloto(), true);
+  assert.deepEqual(obterTelefonesAutorizados(), []);
+  assert.equal(telefoneAutorizadoNoPiloto(TEL_AUTORIZADO), false);
+  process.env.PILOTO_TELEFONES_AUTORIZADOS = "";
+  assert.equal(telefoneAutorizadoNoPiloto(TEL_NAO_AUTORIZADO), true);
 });

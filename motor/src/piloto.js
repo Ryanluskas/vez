@@ -8,6 +8,17 @@
 
 import { log } from "./log.js";
 
+// Aceita DDD + número brasileiro, com ou sem 55. O tamanho distingue
+// o código do país do DDD 55. Não deduzimos dígitos de uma autorização.
+function normalizarTelefone(valor) {
+  const texto = String(valor ?? "").trim();
+  if (!/^\+?[\d ().-]+$/.test(texto)) return null;
+  const digitos = texto.replace(/\D/g, "");
+  if (/^55[1-9]\d{9,10}$/.test(digitos)) return digitos;
+  if (!texto.startsWith("+") && /^[1-9]\d{9,10}$/.test(digitos)) return "55" + digitos;
+  return null;
+}
+
 /**
  * Retorna a lista de telefones normalizados autorizados para o piloto.
  */
@@ -18,8 +29,8 @@ export function obterTelefonesAutorizados() {
   }
   return raw
     .split(",")
-    .map((t) => t.trim().replace(/\D/g, ""))
-    .filter((t) => t.length >= 8);
+    .map(normalizarTelefone)
+    .filter(Boolean);
 }
 
 /**
@@ -41,18 +52,8 @@ export function telefoneAutorizadoNoPiloto(telefone) {
     return true; // Sem restrição de piloto ativa
   }
 
-  const autorizados = obterTelefonesAutorizados();
-  if (autorizados.length === 0) {
-    // Variável foi definida porém com valor inválido ou vazio:
-    // Princípio do privilégio mínimo / fail-safe: BLOQUEIA disparos.
-    return false;
-  }
-
-  const telLimpo = String(telefone || "").replace(/\D/g, "");
-  if (!telLimpo || telLimpo.length < 8) return false;
-
-  // Compara os últimos 8 dígitos para ser imune a variações de DDD, DDI (55) ou 9º dígito
-  return autorizados.some((aut) => telLimpo.endsWith(aut.slice(-8)));
+  const numero = normalizarTelefone(telefone);
+  return numero !== null && obterTelefonesAutorizados().includes(numero);
 }
 
 /**
@@ -63,7 +64,7 @@ export function verificarBloqueioPiloto(telefone, contexto = "atendimento") {
 
   const autorizado = telefoneAutorizadoNoPiloto(telefone);
   if (!autorizado) {
-    log.info(`[Piloto Controlado] Ação de ${contexto} bloqueada para ${telefone}: contato fora da allowlist.`);
+    log.info(`[Piloto Controlado] Ação de ${contexto} bloqueada: contato fora da allowlist.`);
     return {
       bloqueado: true,
       motivo: "Telefone não consta em PILOTO_TELEFONES_AUTORIZADOS (fora da allowlist)",
