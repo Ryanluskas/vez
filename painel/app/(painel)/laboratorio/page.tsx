@@ -43,8 +43,12 @@ export default async function PaginaLaboratorio() {
     lerJson<AvaliacaoHumanaItem[]>("exemplos_revisados.json"),
   ]);
 
-  const principal = deterministicoM4 ?? deterministico ?? baseline;
-  const iaFinal = iaRealM4 ?? iaReal;
+  const ehDadosLabValido = (d: DadosLab | null): d is DadosLab =>
+    Boolean(d && Array.isArray(d.resultados));
+
+  const principal = [deterministicoM4, deterministico, baseline].find(ehDadosLabValido) ?? null;
+  const iaFinal = [iaRealM4, iaReal].find(ehDadosLabValido) ?? null;
+  const baselineValido = ehDadosLabValido(baseline) ? baseline : null;
 
   return (
     <div className="w-full max-w-[1440px] px-6 py-6 sm:px-8 space-y-6 select-none">
@@ -77,7 +81,7 @@ export default async function PaginaLaboratorio() {
         <LaboratorioCliente
           dadosDeterministico={principal}
           dadosIaReal={iaFinal}
-          dadosBaseline={baseline}
+          dadosBaseline={baselineValido}
           bibliotecaInicial={Array.isArray(biblioteca) ? biblioteca : []}
         />
       ) : (

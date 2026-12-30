@@ -198,7 +198,7 @@ export function LaboratorioCliente({
   const [filtroPerfil, setFiltroPerfil] = useState<string>("todos");
   const [filtroVeredito, setFiltroVeredito] = useState<string>("todos");
   const [cenarioSelecionadoId, setCenarioSelecionadoId] = useState<string>(
-    dados.resultados[0]?.cenario.idCenario || ""
+    dados?.resultados?.[0]?.cenario.idCenario || ""
   );
   const [abaAtiva, setAbaAtiva] = useState<"chat" | "auditoria" | "brain" | "persona" | "sandbox" | "biblioteca">("chat");
   const [turnoReplay, setTurnoReplay] = useState<number>(100);
@@ -219,7 +219,7 @@ export function LaboratorioCliente({
   const [enviandoSandbox, setEnviandoSandbox] = useState(false);
 
   const listaResultados = useMemo(
-    () => dados.resultados.map((r) => resultadosOverrides[r.cenario.idCenario] ?? r),
+    () => (dados?.resultados ?? []).map((r) => resultadosOverrides[r.cenario.idCenario] ?? r),
     [dados, resultadosOverrides]
   );
 
@@ -390,7 +390,7 @@ export function LaboratorioCliente({
           <button
             onClick={() => {
               setFonteAtiva("deterministico");
-              setCenarioSelecionadoId(dadosDeterministico.resultados[0]?.cenario.idCenario || "");
+              setCenarioSelecionadoId(dadosDeterministico?.resultados?.[0]?.cenario.idCenario || "");
             }}
             className={`px-3 py-1.5 rounded-xl text-[12px] font-medium transition ${
               fonteAtiva === "deterministico"
@@ -404,7 +404,7 @@ export function LaboratorioCliente({
             onClick={() => {
               if (!dadosIaReal) return;
               setFonteAtiva("ia_real");
-              setCenarioSelecionadoId(dadosIaReal.resultados[0]?.cenario.idCenario || "");
+              setCenarioSelecionadoId(dadosIaReal?.resultados?.[0]?.cenario.idCenario || "");
             }}
             disabled={!dadosIaReal}
             className={`px-3 py-1.5 rounded-xl text-[12px] font-medium transition flex items-center gap-1.5 ${
