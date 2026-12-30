@@ -466,7 +466,7 @@ test("SIMULAÇÃO 1: Cliente Tranquilo (Fluxo fluido sem questionário, simulaç
   sim.conversa.soVoce = false;
   sim.sb.dados.conversas.get(sim.conversa.id).etapa = "proposta_enviada";
   sim.sb.dados.conversas.get(sim.conversa.id).estagio = "aguardando_bot";
-  sim.sb.dados.conversas.get(sim.conversa.id).so_voce = false;
+  sim.sb.dados.conversas.get(sim.conversa.id).so_voce = false; const memAtual = sim.sb.dados.memoriaDb.get(sim.conversa.id) || {}; sim.sb.dados.memoriaDb.set(sim.conversa.id, { ...memAtual, simulacao: { valor: 5000, parcela: 150, de: "consultor", valida: true, expiraEm: new Date(Date.now() + 86400000).toISOString() } });
   const t3 = await sim.enviarMensagemCliente("Gostei da redução, quero fechar sim! Como faço?");
   // Verificação 4: Bot pede próximo documento um por vez, sem escolha forçada
   assert.ok(
@@ -541,7 +541,7 @@ test("SIMULAÇÃO 3: Cliente Chato (Reclama de 120 meses, desiste 'deixa pra lá
   sim.conversa.soVoce = false;
   sim.sb.dados.conversas.get(sim.conversa.id).etapa = "proposta_enviada";
   sim.sb.dados.conversas.get(sim.conversa.id).estagio = "aguardando_bot";
-  sim.sb.dados.conversas.get(sim.conversa.id).so_voce = false;
+  sim.sb.dados.conversas.get(sim.conversa.id).so_voce = false; const memAtual = sim.sb.dados.memoriaDb.get(sim.conversa.id) || {}; sim.sb.dados.memoriaDb.set(sim.conversa.id, { ...memAtual, simulacao: { valor: 5000, parcela: 150, de: "consultor", valida: true, expiraEm: new Date(Date.now() + 86400000).toISOString() } });
 
   // Turno 2: Cliente reclama do prazo
   const t2 = await sim.enviarMensagemCliente("120 meses é muito tempo! Vocês tão loucos? Não quero esse prazo longo.");

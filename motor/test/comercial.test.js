@@ -152,7 +152,11 @@ test("3 Testes de Estresse de Persuasão: Prazo, Escudo e Fechamento", () => {
   assert.ok(objFechamento);
   assert.equal(objFechamento.tipo, TIPOS_OBJECAO.ACORDO_FECHAMENTO);
   assert.ok(objFechamento.diretriz.includes("próximo documento pendente"));
-  const decFechamento = decidir({ conversa: {}, objecao: objFechamento });
+  const decFechamento = decidir({
+    conversa: {},
+    memoria: { simulacao: { valor: 5000, parcela: 150, de: "consultor", valida: true, expiraEm: new Date(Date.now() + 86400000).toISOString() } },
+    objecao: objFechamento,
+  });
   assert.equal(decFechamento.acao, ACOES.PERGUNTAR_CLIENTE);
   assert.equal(decFechamento.pedido.chaves.length, 1, "Deve pedir 1 item por vez");
   assert.equal(/agora ou prefere/i.test(decFechamento.pedido.texto), false, "Não deve usar escolha forçada");
@@ -166,57 +170,17 @@ test("3 Testes de Estresse de Persuasão: Prazo, Escudo e Fechamento", () => {
   assert.ok(manual.includes("Condução Natural de Documentos"));
 });
 
-test("Simulador CapitalCred: cálculo determinístico 62/38 (< R$ 8.000) e 50/50 (>= R$ 8.000)", async () => {
+test("Simulador CapitalCred aplica 60/40 em todas as faixas", async () => {
   const { calcularReducaoCapitalCred, comoDinheiro, comoNumero } = await import("../src/comercial/calculadora.js");
-
-  // Caso abaixo de 8000: 62% cliente / 38% empresa
-  const c1 = calcularReducaoCapitalCred(7600);
-  assert.equal(c1.valido, true);
-  assert.equal(c1.valorTotal, 7600);
-  assert.equal(c1.cliente, 4712);
-  assert.equal(c1.empresa, 2888);
-  assert.equal(c1.percentualCliente, 62);
-  assert.equal(c1.percentualEmpresa, 38);
-  assert.equal(c1.clienteFormatado, "R$ 4.712,00");
-  assert.equal(c1.empresaFormatado, "R$ 2.888,00");
-
-  // Caso a partir de 8000: 50% cliente / 50% empresa
-  const c2 = calcularReducaoCapitalCred(10000);
-  assert.equal(c2.valido, true);
-  assert.equal(c2.valorTotal, 10000);
-  assert.equal(c2.cliente, 5000);
-  assert.equal(c2.empresa, 5000);
-  assert.equal(c2.percentualCliente, 50);
-  assert.equal(c2.percentualEmpresa, 50);
-
-  // --- TESTES DE FRONTEIRA E CASOS EXTREMOS ---
-  // 1. Imediatamente antes do corte: R$ 7.999,99 (62/38)
-  const f1 = calcularReducaoCapitalCred(7999.99);
-  assert.equal(f1.valido, true);
-  assert.equal(f1.percentualCliente, 62);
-  assert.equal(f1.percentualEmpresa, 38);
-  assert.equal(f1.cliente, 4959.99);
-  assert.equal(f1.empresa, 3040.00);
-  assert.equal(f1.cliente + f1.empresa, 7999.99);
-
-  // 2. No ponto de corte exato: R$ 8.000,00 (50/50)
-  const f2 = calcularReducaoCapitalCred(8000.00);
-  assert.equal(f2.valido, true);
-  assert.equal(f2.percentualCliente, 50);
-  assert.equal(f2.percentualEmpresa, 50);
-  assert.equal(f2.cliente, 4000.00);
-  assert.equal(f2.empresa, 4000.00);
-  assert.equal(f2.cliente + f2.empresa, 8000.00);
-
-  // 3. Imediatamente após o corte: R$ 8.000,01 (50/50)
-  const f3 = calcularReducaoCapitalCred(8000.01);
-  assert.equal(f3.valido, true);
-  assert.equal(f3.percentualCliente, 50);
-  assert.equal(f3.percentualEmpresa, 50);
-  assert.equal(f3.cliente, 4000.01);
-  assert.equal(f3.empresa, 4000.00);
-  assert.equal(f3.cliente + f3.empresa, 8000.01);
-
+  for (const [bruto, liquido, ps] of [[7600, 4560, 3040], [10000, 6000, 4000], [7999.99, 4799.99, 3200], [8000, 4800, 3200], [8000.01, 4800.01, 3200]]) {
+    const resultado = calcularReducaoCapitalCred(bruto);
+    assert.equal(resultado.valido, true);
+    assert.equal(resultado.percentualCliente, 60);
+    assert.equal(resultado.percentualEmpresa, 40);
+    assert.equal(resultado.cliente, liquido);
+    assert.equal(resultado.empresa, ps);
+    assert.equal(resultado.valorTotal, bruto);
+  }
   // 4. Zero: deve ser rejeitado (valido: false)
   const fZero = calcularReducaoCapitalCred(0);
   assert.equal(fZero.valido, false);

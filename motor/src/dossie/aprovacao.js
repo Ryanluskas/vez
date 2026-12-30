@@ -33,17 +33,90 @@ const SEGREDOS_PROIBIDOS = new Set([
   "123456",
   "test",
   "password",
+  "admin",
 ]);
 
 /**
+ * Calcula a entropia de Shannon de uma string em bits por caractere.
+ */
+export function calcularEntropiaShannon(str) {
+  if (!str || typeof str !== "string") return 0;
+  const freq = new Map();
+  for (const ch of str) {
+    freq.set(ch, (freq.get(ch) || 0) + 1);
+  }
+  let entropia = 0;
+  const len = str.length;
+  for (const count of freq.values()) {
+    const p = count / len;
+    entropia -= p * Math.log2(p);
+  }
+  return entropia;
+}
+
+/**
+ * Detecta se a string possui sequências consecutivas ordenadas (ex: abcdefgh ou 01234567),
+ * inclusive padrões com caracteres duplicados (ex: aabbccddeeff ou 112233445566).
+ */
+export function contemSequenciaPrevisivel(str) {
+  if (!str || typeof str !== "string") return false;
+
+  function verificarRuns(s) {
+    const lower = s.toLowerCase();
+    let crescentes = 1;
+    let decrescentes = 1;
+    let max = 1;
+
+    for (let i = 1; i < lower.length; i++) {
+      const diff = lower.charCodeAt(i) - lower.charCodeAt(i - 1);
+      if (diff === 1) {
+        crescentes++;
+        decrescentes = 1;
+      } else if (diff === -1) {
+        decrescentes++;
+        crescentes = 1;
+      } else {
+        crescentes = 1;
+        decrescentes = 1;
+      }
+      max = Math.max(max, crescentes, decrescentes);
+    }
+    return max >= 8;
+  }
+
+  // Verifica tanto na string crua quanto após colapsar repetições adjacentes (ex: 1122334455 -> 12345)
+  if (verificarRuns(str)) return true;
+  const colapsada = str.replace(/(.)\1+/g, "$1");
+  return verificarRuns(colapsada);
+}
+
+/**
+ * Detecta se a string é formada pela repetição de um padrão de até 16 caracteres.
+ */
+export function contemPadraoRepetitivo(str) {
+  if (!str || typeof str !== "string") return false;
+  return /^(.{1,16})\1+$/.test(str);
+}
+
+/**
  * Obtém e valida o segredo HMAC-SHA256 configurado no ambiente.
- * Falha de forma segura (fail-closed) caso o segredo esteja ausente, fraco ou use valor de exemplo/placeholder.
+ * Exige segredo exclusivo gerado criptograficamente.
+ * Rejeita:
+ * 1. Chaves curtas (< 32 caracteres).
+ * 2. Menos de 10 caracteres únicos.
+ * 3. Entropia de Shannon insuficiente (< 3.0 bits/caractere).
+ * 4. Padrões repetitivos ou periódicos (^(.{1,16})\1+$).
+ * 5. Sequências consecutivas previsíveis (ex: 'abcdefgh', '01234567').
+ * 6. Placeholders conhecidos e termos de blacklist.
+ * NUNCA imprime o valor do segredo nos logs ou erros.
  */
 export function obterSegredoHmac(segredoExplicito = null) {
   const candidato = String(segredoExplicito ?? process.env.DOSSIE_HMAC_SECRET ?? "").trim();
   if (!candidato || candidato.length < 32) {
     return null;
   }
+
+  // 1. Blacklist e placeholders
   const lower = candidato.toLowerCase();
   if (SEGREDOS_PROIBIDOS.has(lower)) {
     return null;
@@ -53,10 +126,36 @@ export function obterSegredoHmac(segredoExplicito = null) {
     lower.includes("changeme") ||
     lower.includes("mude_esta") ||
     lower.includes("seu_segredo") ||
-    lower.includes("exemplo")
+    lower.includes("exemplo") ||
+    lower.includes("password") ||
+    lower.includes("default") ||
+    lower.includes("segredo")
   ) {
     return null;
   }
+
+  // 2. Diversidade de caracteres (mínimo de 10 caracteres distintos)
+  const caracteresUnicos = new Set(candidato);
+  if (caracteresUnicos.size < 10) {
+    return null;
+  }
+
+  // 3. Padrão repetitivo periódico (ex: "passwordpassword...", "12341234...")
+  if (contemPadraoRepetitivo(candidato)) {
+    return null;
+  }
+
+  // 4. Sequências consecutivas previsíveis (ex: "abcdefgh...", "01234567...")
+  if (contemSequenciaPrevisivel(candidato)) {
+    return null;
+  }
+
+  // 5. Entropia de Shannon (mínimo 3.0 bits/caractere para descartar strings simples)
+  const entropia = calcularEntropiaShannon(candidato);
+  if (entropia < 3.0) {
+    return null;
+  }
+
   return candidato;
 }
 

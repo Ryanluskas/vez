@@ -1,8 +1,24 @@
+import fs from "node:fs";
+import path from "node:path";
 import { tentar } from "./resiliencia.js";
 import { EVENTOS, observadorMudo } from "./observar.js";
 import * as respostas from "./respostas.js";
-import { telefoneAutorizadoNoPiloto } from "./piloto.js";
+import { telefoneAutorizadoNoPiloto, ehModoPilotoObrigatorio } from "./piloto.js";
+import { validarIntegridadeFinanceiraParaAudio } from "./voz/hibrido.js";
+import {
+  ESTADOS_ENVIO,
+  LEASE_OPERACAO_ENVIO_MS,
+  reservarIntencaoEnvio,
+  marcarOperacaoEnviando,
+  autorizarTransmissaoEnvio,
+  confirmarOperacaoEnvio,
+  registrarOperacaoResultadoIncerto,
+  registrarFalhaDefinitivaEnvio,
+  reconciliarOperacoesIncertas,
+} from "./persistencia_envios.js";
 import { log } from "./log.js";
+import { valorConfiavel } from "./valores.js";
+import { estaPausado } from "./operacao/pausa_emergencia.js";
 
 /*
   O motor tambem escuta o painel, nao so o WhatsApp.
@@ -19,10 +35,20 @@ const VARREDURA_MS = 2_000;
 
 export const idsMensagensEnviadasPorVez = new Set();
 
-export function criarEscuta({ supabase, fluxo, maestro, userId, observador = observadorMudo() }) {
+export function criarEscuta({
+  supabase,
+  fluxo,
+  maestro,
+  userId,
+  workerId = null,
+  observador = observadorMudo(),
+}) {
   // Ids em processamento agora. Sem isso, o realtime e a varredura podem
   // pegar a mesma linha ao mesmo tempo e a cliente recebe a mensagem duas vezes.
   const naMao = new Set();
+  // Rascunhos cujo envio terminou em timeout (resultadoIncerto) ficam em quarentena
+  // para impedir reenvio automático cego a cada 2s até reconciliação.
+  const rascunhosResultadoIncerto = new Set();
 
   async function comTrava(id, tarefa) {
     if (naMao.has(id)) return;
@@ -113,7 +139,7 @@ export function criarEscuta({ supabase, fluxo, maestro, userId, observador = obs
   async function varrerRascunhosAprovados() {
     let query = supabase
       .from("rascunhos")
-      .select("id, id_conversa, id_pendencia, texto_sugerido, categoria, automatico, origem")
+      .select("id, id_conversa, id_pendencia, texto_sugerido, categoria, automatico, origem, estado_envio, erro_envio, enviado_em, reservado_em, atualizado_em, worker_envio")
       .eq("status", "aprovado")
       .is("enviado_em", null);
 
@@ -128,6 +154,31 @@ export function criarEscuta({ supabase, fluxo, maestro, userId, observador = obs
     if (error || !data?.length) return;
 
     for (const rascunho of data) {
+      if (rascunhosResultadoIncerto.has(rascunho.id)) {
+        continue;
+      }
+      if (
+        rascunho.estado_envio === ESTADOS_ENVIO.RESULTADO_INCERTO ||
+        String(rascunho.erro_envio || "").includes("[RESULTADO_INCERTO]")
+      ) {
+        rascunhosResultadoIncerto.add(rascunho.id);
+        continue;
+      }
+      if (
+        rascunho.estado_envio === ESTADOS_ENVIO.CONFIRMADO ||
+        rascunho.estado_envio === ESTADOS_ENVIO.RECONCILIADO ||
+        rascunho.estado_envio === ESTADOS_ENVIO.FALHOU_DEFINITIVAMENTE
+      ) {
+        continue;
+      }
+      // Se outro worker está ativamente reservando em pré-voo e a lease está válida, não interfere (BL-02)
+      if (rascunho.estado_envio === ESTADOS_ENVIO.RESERVADO) {
+        const tsRef = rascunho.reservado_em || rascunho.atualizado_em;
+        const idadeMs = tsRef ? Date.now() - new Date(tsRef).getTime() : 0;
+        if (idadeMs < LEASE_OPERACAO_ENVIO_MS) {
+          continue;
+        }
+      }
       await comTrava(rascunho.id, () => enviar(rascunho));
     }
   }
@@ -135,7 +186,7 @@ export function criarEscuta({ supabase, fluxo, maestro, userId, observador = obs
   async function enviar(rascunho) {
     let query = supabase
       .from("conversas")
-      .select("id, telefone, nome, id_conexao, id_chat, opt_out, atender")
+      .select("id, telefone, nome, id_conexao, id_chat, opt_out, atender, so_voce, estagio")
       .eq("id", rascunho.id_conversa);
 
     if (userId) {
@@ -146,6 +197,18 @@ export function criarEscuta({ supabase, fluxo, maestro, userId, observador = obs
 
     if (!conversa) throw new Error("rascunho aprovado sem conversa; pulei");
 
+    // Botão de Emergência persistente: nunca envia nada durante pausa manual (global/instância/conversa/cliente).
+    const pausaAtiva = estaPausado({
+      instancia: conversa.id_conexao,
+      conversa: conversa.id,
+      cliente: conversa.telefone,
+      modulo: "envio",
+    });
+    if (pausaAtiva.pausado) {
+      log.info(`[Pausa Emergência:${pausaAtiva.escopo}] Envio do rascunho ${rascunho.id} segurado (${pausaAtiva.motivo}).`);
+      return;
+    }
+
     // Conformidade LGPD estrita no disparo: nunca envia mensagens para contato em opt-out (exceto a confirmação única de descadastramento)
     if (conversa.opt_out === true && rascunho.categoria !== "opt_out") {
       log.info(`[LGPD Opt-Out] Rascunho descartado na fila de envio para ${conversa.nome ?? conversa.telefone} (opt_out ativo).`);
@@ -153,16 +216,56 @@ export function criarEscuta({ supabase, fluxo, maestro, userId, observador = obs
         .from("rascunhos")
         .update({ enviado_em: new Date().toISOString(), status: "descartado" })
         .eq("id", rascunho.id);
+      await registrarFalhaDefinitivaEnvio(supabase, {
+        chaveOperacao: `rascunho:${rascunho.id}`,
+        userId,
+        tipoOrigem: "rascunho",
+        idOrigem: rascunho.id,
+        motivo: "opt_out_ativo",
+      }).catch(() => {});
       return;
     }
 
-    // Filtro de Piloto Controlado: se for envio automático e o número não for autorizado, descarta
-    if (rascunho.automatico && !telefoneAutorizadoNoPiloto(conversa.telefone)) {
+    // Intervenção humana durante envio pendente: se o consultor assumiu a conversa (so_voce=true),
+    // rascunhos automáticos pendentes são cancelados antes de sair para não atropelar o humano.
+    if (
+      conversa.so_voce === true &&
+      rascunho.automatico === true &&
+      rascunho.categoria !== "opt_out" &&
+      rascunho.categoria !== "humano" &&
+      !respostas.ehAvisoDeQueVaiVerificar(rascunho.texto_sugerido)
+    ) {
+      log.info(
+        `[Intervenção Humana] Rascunho automático descartado para ${conversa.nome ?? conversa.telefone}: consultor assumiu a conversa (so_voce=true).`
+      );
+      await supabase
+        .from("rascunhos")
+        .update({ enviado_em: new Date().toISOString(), status: "descartado" })
+        .eq("id", rascunho.id);
+      await registrarFalhaDefinitivaEnvio(supabase, {
+        chaveOperacao: `rascunho:${rascunho.id}`,
+        userId,
+        tipoOrigem: "rascunho",
+        idOrigem: rascunho.id,
+        motivo: "intervencao_humana_ativa",
+      }).catch(() => {});
+      return;
+    }
+
+    // Filtro de Piloto Controlado: se for envio automático ou modo piloto obrigatório e o número não for autorizado, descarta
+    if ((rascunho.automatico || ehModoPilotoObrigatorio()) && !telefoneAutorizadoNoPiloto(conversa.telefone)) {
       log.info(`[Piloto Restrito] Rascunho automático descartado para ${conversa.nome ?? conversa.telefone}: fora da allowlist.`);
       await supabase
         .from("rascunhos")
         .update({ enviado_em: new Date().toISOString(), status: "descartado" })
         .eq("id", rascunho.id);
+      await registrarFalhaDefinitivaEnvio(supabase, {
+        chaveOperacao: `rascunho:${rascunho.id}`,
+        userId,
+        tipoOrigem: "rascunho",
+        idOrigem: rascunho.id,
+        motivo: "fora_allowlist_piloto",
+      }).catch(() => {});
       return;
     }
 
@@ -186,19 +289,298 @@ export function criarEscuta({ supabase, fluxo, maestro, userId, observador = obs
     */
     const destino = conversa.id_chat ?? `${conversa.telefone}@c.us`;
 
-    /*
-      Envia primeiro, marca depois. Se cair a luz no meio, o pior caso e
-      mandar de novo — melhor que o cliente nunca receber e ninguem notar.
-
-      A retentativa cobre o pisco: o Chrome do WhatsApp as vezes recusa o
-      primeiro envio logo depois de reconectar. Duas tentativas, e na
-      segunda falha o rascunho fica como esta e a varredura tenta de novo
-      em 15s — sem nunca marcar como enviado o que nao saiu.
-    */
-    let envio = await tentar(() => whatsapp.sendMessage(destino, rascunho.texto_sugerido), {
-      nome: `envio para ${conversa.nome ?? conversa.telefone}`,
-      tentativas: 2,
+    // FASE 1 (Missão 02.3 / 02.4): Persiste intenção (`reservado` -> `enviando`) ANTES do envio externo.
+    // Impede duplicidade após reboot, queda de processo entre reserva e envio, ou concorrência entre workers.
+    const reserva = await reservarIntencaoEnvio({
+      supabase,
+      userId,
+      workerId,
+      tipoOrigem: "rascunho",
+      idOrigem: rascunho.id,
+      idConversa: conversa.id,
+      idConexao: conversa.id_conexao,
+      destino,
+      texto: rascunho.texto_sugerido,
+      estadoOrigemAtual: rascunho.estado_envio,
+      erroOrigemAtual: rascunho.erro_envio,
+      enviadoEmOrigem: rascunho.enviado_em,
     });
+
+    if (!reserva.permitido) {
+      if (reserva.resultadoIncerto) {
+        rascunhosResultadoIncerto.add(rascunho.id);
+        log.alerta(
+          `[Escuta] Reenvio bloqueado por persistência (${reserva.motivo}): rascunho ${rascunho.id} aguarda reconciliação.`
+        );
+      }
+      return;
+    }
+
+    // Revalidação pré-disparo (Fase 2): garante que opt-out ou handoff ocorrido entre a leitura inicial e a reserva seja respeitado
+    try {
+      let qConv = supabase
+        .from("conversas")
+        .select("id, opt_out, atender, so_voce, estagio")
+        .eq("id", conversa.id);
+      if (userId && typeof qConv.eq === "function") qConv = qConv.eq("user_id", userId);
+      const { data: convRecente } = await qConv.maybeSingle();
+
+      if (convRecente?.opt_out === true && rascunho.categoria !== "opt_out") {
+        await supabase
+          .from("rascunhos")
+          .update({ status: "descartado" })
+          .eq("id", rascunho.id);
+        await registrarFalhaDefinitivaEnvio(supabase, {
+          chaveOperacao: reserva.chaveOperacao,
+          userId,
+          tipoOrigem: "rascunho",
+          idOrigem: rascunho.id,
+          motivo: "opt_out_concorrente_pre_disparo",
+        }).catch(() => {});
+        return;
+      }
+
+      if (
+        convRecente?.so_voce === true &&
+        rascunho.automatico === true &&
+        rascunho.categoria !== "opt_out" &&
+        rascunho.categoria !== "humano" &&
+        !respostas.ehAvisoDeQueVaiVerificar(rascunho.texto_sugerido)
+      ) {
+        await supabase
+          .from("rascunhos")
+          .update({ status: "descartado" })
+          .eq("id", rascunho.id);
+        await registrarFalhaDefinitivaEnvio(supabase, {
+          chaveOperacao: reserva.chaveOperacao,
+          userId,
+          tipoOrigem: "rascunho",
+          idOrigem: rascunho.id,
+          motivo: "intervencao_humana_concorrente_pre_disparo",
+        }).catch(() => {});
+        return;
+      }
+    } catch {}
+
+    const emVoo = await marcarOperacaoEnviando(supabase, {
+      chaveOperacao: reserva.chaveOperacao,
+      userId,
+      workerId: reserva.workerId,
+      tipoOrigem: "rascunho",
+      idOrigem: rascunho.id,
+    });
+
+    if (!emVoo?.ok) {
+      return;
+    }
+
+    // Revalidação atômica imediatamente antes do POST de rede (Missão 02.5 / 02.7 - Prevenção de corrida com opt-out)
+    let convPrePost = null;
+    let rascPrePost = null;
+    try {
+      let qC = supabase.from("conversas").select("opt_out, atender, seguir, so_voce, estagio, etapa").eq("id", conversa.id);
+      if (userId && typeof qC.eq === "function") qC = qC.eq("user_id", userId);
+      const { data: c } = await qC.maybeSingle();
+      convPrePost = c;
+
+      const { data: r } = await supabase.from("rascunhos").select("id, status").eq("id", rascunho.id).maybeSingle();
+      rascPrePost = r;
+    } catch {}
+
+    const authPrePost = await autorizarTransmissaoEnvio(supabase, {
+      chaveOperacao: reserva.chaveOperacao,
+      workerId: reserva.workerId,
+      idConversa: conversa.id,
+      tipoOrigem: "rascunho",
+      idOrigem: rascunho.id,
+      userId,
+      categoria: rascunho.categoria,
+      texto: rascunho.texto_sugerido,
+    });
+
+    // Se o rascunho for de solicitação de documentos (ou o texto contiver pedido de documentos), valida vigência da simulação em memória (P0-06).
+    // Tutoriais puramente orientativos (categoria "orientacao" sem verbo de solicitação) explicam onde o cliente encontra o arquivo sem exigir envio.
+    const pedeVerboEnvio =
+      /\b(?:manda|mande|mandar|envie|envia|enviar|anexe|anexar|encaminhe|encaminhar|preciso\s+(?:de|que)|me\s+passa)\b/i.test(
+        rascunho.texto_sugerido
+      );
+    const pedeDocumentos =
+      rascunho.categoria === "documentos" ||
+      (rascunho.categoria !== "orientacao" &&
+        /\b(?:contracheque|rg|cnh|document(?:o|os)|holerite)\b/i.test(rascunho.texto_sugerido)) ||
+      (rascunho.categoria === "orientacao" &&
+        pedeVerboEnvio &&
+        /\b(?:contracheque|rg|cnh|document(?:o|os)|holerite)\b/i.test(rascunho.texto_sugerido));
+
+    if (pedeDocumentos) {
+      let memConversa = null;
+      try {
+        const { data: memData } = await supabase
+          .from("memoria")
+          .select("simulacao")
+          .eq("id_conversa", conversa.id)
+          .maybeSingle();
+        memConversa = memData;
+      } catch {}
+      const conf = valorConfiavel(memConversa);
+      if (!conf.tem) {
+        log.alerta(`[Escuta] Rascunho com pedido de documentos para ${conversa.telefone} descartado: simulação ausente ou não confiável (${conf.porque}).`);
+        await supabase.from("rascunhos").update({ status: "descartado" }).eq("id", rascunho.id);
+        await registrarFalhaDefinitivaEnvio(supabase, {
+          chaveOperacao: reserva.chaveOperacao,
+          userId,
+          tipoOrigem: "rascunho",
+          idOrigem: rascunho.id,
+          motivo: `simulacao_invalida_ou_expirada: ${conf.porque}`,
+        }).catch(() => {});
+        return;
+      }
+    }
+
+    const ehRascunhoOptOut = rascunho.categoria === "opt_out";
+    const ehRascunhoHandoff = rascunho.categoria === "humano";
+    const canceladoPrePost =
+      !authPrePost.autorizada ||
+      (!ehRascunhoOptOut && convPrePost?.opt_out === true) ||
+      (!ehRascunhoOptOut && convPrePost?.atender === false) ||
+      (convPrePost?.so_voce === true && rascunho.automatico === true && !ehRascunhoOptOut && !ehRascunhoHandoff) ||
+      rascPrePost?.status === "descartado";
+
+    if (canceladoPrePost) {
+      log.alerta(`[Escuta] Opt-out ou cancelamento concorrente detectado antes do POST para ${conversa.telefone}. Disparo abortado com zero requisições.`);
+      if (authPrePost.motivo !== "fencing_token_mismatch") {
+        await registrarFalhaDefinitivaEnvio(supabase, {
+          chaveOperacao: reserva.chaveOperacao,
+          userId,
+          tipoOrigem: "rascunho",
+          idOrigem: rascunho.id,
+          motivo: authPrePost.motivo || "opt_out_ou_intervencao_humana_concorrente_pre_post",
+        }).catch(() => {});
+
+        await supabase
+          .from("rascunhos")
+          .update({ status: "descartado" })
+          .eq("id", rascunho.id);
+      }
+
+      return;
+    }
+
+    /*
+      Envia após registrar a intenção. Se houver timeout ou falha ambígua pós-POST,
+      marca resultado_incerto no banco para bloquear qualquer tentativa futura até reconciliação.
+    */
+    const opEnvioPreSocket = {
+      userId,
+      idConversa: conversa.id,
+      chaveOperacao: reserva.chaveOperacao,
+      tipoOrigem: "rascunho",
+      idOrigem: rascunho.id,
+      workerId: reserva.workerId,
+    };
+
+    const categoriasVozElegiveis = new Set(["saudacao", "objecao", "explicacao", "apresentacao"]);
+    async function tentarSintetizarAudioParaWhatsapp() {
+      if (process.env.VEZ_VOZ_ATIVA !== "1") return null;
+      if (typeof whatsapp.sendAudio !== "function") return null;
+      if (!categoriasVozElegiveis.has(rascunho.categoria)) return null;
+      const textoLimpo = String(rascunho.texto_sugerido || "").trim();
+      if (textoLimpo.length < 40) return null;
+      if (/\b(?:cpf|rg|cnh|contracheque|holerite|extrato\s+de\s+empr[eé]stimo)\b/i.test(textoLimpo)) {
+        return null;
+      }
+
+      let simulacaoAtual = null;
+      try {
+        const { data: memVoz } = await supabase
+          .from("memoria")
+          .select("simulacao")
+          .eq("id_conversa", conversa.id)
+          .maybeSingle();
+        simulacaoAtual = memVoz?.simulacao || null;
+      } catch {}
+
+      const checkFin = validarIntegridadeFinanceiraParaAudio(textoLimpo, simulacaoAtual);
+      if (!checkFin.ok) {
+        log.alerta(`[Vez Voice] Áudio ignorado por segurança financeira (${checkFin.motivo}); enviando por texto.`);
+        return null;
+      }
+
+      const vozUrl = (process.env.VEZ_VOZ_URL || "http://127.0.0.1:8090").replace(/\/+$/, "");
+      const vozId = process.env.GEMINI_TTS_VOICE_ID || "voice_jfk4m819bdln";
+      try {
+        const rGen = await fetch(`${vozUrl}/gerar`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            texto: textoLimpo,
+            motor: "gemini_tts",
+            voz: vozId,
+            converter_whatsapp: true,
+            usar_cache: true,
+            auto_otimizar: false,
+            categoria: "motor_atendimento",
+          }),
+          signal: AbortSignal.timeout(45_000),
+        });
+        if (!rGen.ok) {
+          log.alerta(`[Vez Voice] HTTP ${rGen.status} ao sintetizar; usando texto.`);
+          return null;
+        }
+        const gen = await rGen.json();
+        const item = gen?.item || gen;
+        let audioBase64 = null;
+        if (item?.caminho_ogg) {
+          const absOgg = path.isAbsolute(item.caminho_ogg)
+            ? item.caminho_ogg
+            : path.resolve(process.cwd(), "..", "voz", item.caminho_ogg);
+          if (fs.existsSync(absOgg)) {
+            audioBase64 = fs.readFileSync(absOgg).toString("base64");
+          }
+        }
+        if (!audioBase64 && item?.url_ogg) {
+          const fullUrl = item.url_ogg.startsWith("http")
+            ? item.url_ogg
+            : `${vozUrl}${item.url_ogg.startsWith("/") ? "" : "/"}${item.url_ogg}`;
+          const rAudio = await fetch(fullUrl, { signal: AbortSignal.timeout(10_000) });
+          if (rAudio.ok) {
+            audioBase64 = Buffer.from(await rAudio.arrayBuffer()).toString("base64");
+          }
+        }
+        if (!audioBase64) {
+          log.alerta(`[Vez Voice] OGG não encontrado na resposta; usando texto.`);
+          return null;
+        }
+        return { audioBase64, vozId, duracaoSeg: item?.duracao_seg ?? null, cacheHit: Boolean(gen?.cache_hit) };
+      } catch (err) {
+        log.alerta(`[Vez Voice] Falha/timeout na síntese (${err.message}); enviando por texto.`);
+        return null;
+      }
+    }
+
+    const audioPronto = await tentarSintetizarAudioParaWhatsapp();
+    let envio = audioPronto
+      ? await tentar(
+          () =>
+            whatsapp.sendAudio(destino, audioPronto.audioBase64, {
+              textoReferencia: rascunho.texto_sugerido,
+              operacaoEnvio: opEnvioPreSocket,
+            }),
+          {
+            nome: `envio de áudio para ${conversa.nome ?? conversa.telefone}`,
+            tentativas: 1,
+          }
+        )
+      : await tentar(() => whatsapp.sendMessage(destino, rascunho.texto_sugerido, { operacaoEnvio: opEnvioPreSocket }), {
+          nome: `envio para ${conversa.nome ?? conversa.telefone}`,
+          tentativas: 2,
+        });
+
+    if (audioPronto && envio.ok) {
+      log.destaque(
+        `[Vez Voice] 🎙 PTT enviado (${audioPronto.duracaoSeg ?? "?"}s, voz=${audioPronto.vozId}, cache=${audioPronto.cacheHit}) → ${conversa.nome ?? conversa.telefone}`
+      );
+    }
 
     if (!envio.ok && (String(envio.erro).includes("does not exist") || String(envio.erro).includes("404"))) {
       const fallbackWhatsapp = maestro.qualquerCliente?.();
@@ -215,6 +597,71 @@ export function criarEscuta({ supabase, fluxo, maestro, userId, observador = obs
     }
 
     if (!envio.ok) {
+      const erroStr = String(envio.erro || "");
+      const ehDefinitivo =
+        !envio.resultadoIncerto &&
+        !envio.causa?.resultadoIncerto &&
+        /\b(?:400|401|403|404|422)\b|unauthorized|forbidden|bad request/i.test(erroStr);
+      const ehFalhaPreConexao =
+        !envio.resultadoIncerto &&
+        !envio.causa?.resultadoIncerto &&
+        /\b(?:ECONNREFUSED|ENOTFOUND|EAI_AGAIN|EHOSTUNREACH|ENETUNREACH)\b/i.test(erroStr);
+
+      if (ehDefinitivo) {
+        await registrarFalhaDefinitivaEnvio(supabase, {
+          chaveOperacao: reserva.chaveOperacao,
+          userId,
+          tipoOrigem: "rascunho",
+          idOrigem: rascunho.id,
+          motivo: envio.erro,
+        }).catch(() => {});
+      } else if (ehFalhaPreConexao) {
+        // Somente falhas comprovadamente pré-conexão TCP/DNS podem retornar para 'pendente'
+        try {
+          await supabase
+            .from("operacoes_envio")
+            .update({
+              estado: ESTADOS_ENVIO.PENDENTE,
+              ultimo_erro: envio.erro,
+              atualizado_em: new Date().toISOString(),
+            })
+            .eq("chave_operacao", reserva.chaveOperacao);
+        } catch {}
+        try {
+          await supabase
+            .from("rascunhos")
+            .update({ estado_envio: ESTADOS_ENVIO.PENDENTE })
+            .eq("id", rascunho.id);
+        } catch {}
+      } else {
+        // Qualquer timeout, 408/500/502/503/504, queda de socket ou falha ambígua após invocar sendMessage
+        // NUNCA retorna para 'pendente': entra em quarentena persistente ('resultado_incerto')
+        rascunhosResultadoIncerto.add(rascunho.id);
+        log.alerta(
+          `[Escuta] Envio com resultado incerto para ${conversa.nome ?? conversa.telefone}. ` +
+            `Rascunho ${rascunho.id} colocado em quarentena persistente para evitar duplicidade; aguarda reconciliação.`
+        );
+        await registrarOperacaoResultadoIncerto(supabase, {
+          chaveOperacao: reserva.chaveOperacao,
+          userId,
+          idConversa: conversa.id,
+          idConexao: conversa.id_conexao,
+          gateway: reserva.gateway,
+          tipoOrigem: "rascunho",
+          idOrigem: rascunho.id,
+          destino,
+          texto: rascunho.texto_sugerido,
+          erro: envio.erro,
+        });
+        observador.registrar(EVENTOS.ERRO, {
+          idConversa: conversa.id,
+          ok: false,
+          resultadoIncerto: true,
+          detalhe: `envio com resultado incerto (quarentena): ${envio.erro}`,
+        });
+        return;
+      }
+
       observador.registrar(EVENTOS.ERRO, {
         idConversa: conversa.id,
         ok: false,
@@ -224,21 +671,110 @@ export function criarEscuta({ supabase, fluxo, maestro, userId, observador = obs
     }
 
     const agora = new Date().toISOString();
+    const keyId = envio?.valor?.keyId || envio?.valor?.key?.id || envio?.valor?.id || null;
 
-    await supabase
+    if (!keyId) {
+      rascunhosResultadoIncerto.add(rascunho.id);
+      await registrarOperacaoResultadoIncerto(supabase, {
+        chaveOperacao: reserva.chaveOperacao,
+        userId,
+        idConversa: conversa.id,
+        idConexao: conversa.id_conexao,
+        gateway: reserva.gateway,
+        tipoOrigem: "rascunho",
+        idOrigem: rascunho.id,
+        destino,
+        texto: rascunho.texto_sugerido,
+        erro: "Gateway respondeu 200 OK sem identificador de mensagem (keyId/id ausente)",
+      });
+      observador.registrar(EVENTOS.ERRO, {
+        idConversa: conversa.id,
+        ok: false,
+        resultadoIncerto: true,
+        detalhe: "gateway respondeu sem keyId; rascunho retido em resultado_incerto",
+      });
+      return;
+    }
+
+    idsMensagensEnviadasPorVez.add(keyId);
+
+    const confirmacao = await confirmarOperacaoEnvio(supabase, {
+      chaveOperacao: reserva.chaveOperacao,
+      userId,
+      workerId: reserva.workerId,
+      idMensagemExterno: keyId,
+      tipoOrigem: "rascunho",
+      idOrigem: rascunho.id,
+      idConversa: conversa.id,
+      idConexao: conversa.id_conexao,
+      destino,
+      texto: rascunho.texto_sugerido,
+    });
+
+    if (!confirmacao?.ok) {
+      log.alerta(`[Escuta] Confirmação rejeitada (${confirmacao?.motivo || "não confirmada"}) para rascunho ${rascunho.id}; abortando sincronização.`);
+      return;
+    }
+
+    if (confirmacao?.erroBancoPosEnvio || confirmacao?.resultadoIncerto) {
+      rascunhosResultadoIncerto.add(rascunho.id);
+    }
+
+    // Revalidação pós-envio: se houve opt-out durante o voo, mantém o rascunho descartado e não grava enviado_em
+    let convPosVoo = null;
+    try {
+      let qPos = supabase.from("conversas").select("opt_out, so_voce, atender").eq("id", conversa.id);
+      if (userId && typeof qPos.eq === "function") qPos = qPos.eq("user_id", userId);
+      const { data: cPos } = await qPos.maybeSingle();
+      convPosVoo = cPos;
+    } catch {}
+
+    if (convPosVoo?.opt_out === true && rascunho.categoria !== "opt_out") {
+      log.alerta(`[Escuta] Opt-out concorrente detectado pós-disparo para rascunho ${rascunho.id}. Preservando status descartado e gravando trilha de auditoria.`);
+      await supabase.from("rascunhos").update({ status: "descartado" }).eq("id", rascunho.id);
+      try {
+        await supabase.from("mensagens").insert({
+          user_id: userId,
+          id_conversa: conversa.id,
+          id_whatsapp: keyId,
+          id_mensagem_whatsapp: keyId,
+          status_entrega: "enviado",
+          direcao: "enviada",
+          texto: rascunho.texto_sugerido,
+        });
+      } catch {}
+      return;
+    }
+
+    let queryUpdateRascunho = supabase
       .from("rascunhos")
       .update({ enviado_em: agora })
       .eq("id", rascunho.id);
 
-    const keyId = envio?.valor?.keyId || envio?.valor?.key?.id || null;
-    if (keyId) idsMensagensEnviadasPorVez.add(keyId);
+    if (typeof queryUpdateRascunho?.eq === "function") {
+      queryUpdateRascunho = queryUpdateRascunho.eq("status", "aprovado");
+    }
+
+    const resUpdateRascunho = await queryUpdateRascunho.then(
+      (r) => r,
+      (err) => ({ error: err })
+    );
+
+    if (resUpdateRascunho?.error) {
+      rascunhosResultadoIncerto.add(rascunho.id);
+      log.erro(
+        `[Escuta] Queda de banco ao atualizar enviado_em do rascunho ${rascunho.id}. ` +
+          `Bloqueado em quarentena para evitar reenvio.`
+      );
+      return;
+    }
 
     await supabase.from("mensagens").insert({
       user_id: userId,
       id_conversa: conversa.id,
       id_whatsapp: keyId,
       id_mensagem_whatsapp: keyId,
-      status_entrega: keyId ? "enviado" : "incerto",
+      status_entrega: "enviado",
       direcao: "enviada",
       texto: rascunho.texto_sugerido,
     });
@@ -251,7 +787,7 @@ export function criarEscuta({ supabase, fluxo, maestro, userId, observador = obs
       'respondido' ali apagava o "travada com você" — a pendência continuava
       na Fila, mas a conversa sumia do filtro em Conversas.
 
-      Com pendência aberta, o estágio fica como está.
+      Com pendência aberta, opt-out concorrente ou handoff ativo, o estágio fica preservado.
     */
     const { count: esperandoVoce } = await supabase
       .from("pendencias")
@@ -259,10 +795,31 @@ export function criarEscuta({ supabase, fluxo, maestro, userId, observador = obs
       .eq("id_conversa", conversa.id)
       .eq("status", "aberta");
 
+    let conversaPosEnvio = null;
+    try {
+      const { data: cPos } = await supabase
+        .from("conversas")
+        .select("opt_out, so_voce, estagio")
+        .eq("id", conversa.id)
+        .maybeSingle();
+      conversaPosEnvio = cPos;
+    } catch {}
+
+    const preservarEstagio =
+      (esperandoVoce ?? 0) > 0 ||
+      conversaPosEnvio?.opt_out === true ||
+      conversaPosEnvio?.so_voce === true ||
+      conversaPosEnvio?.estagio === "aguardando_voce";
+
+    if (conversaPosEnvio?.opt_out === true && rascunho.categoria !== "opt_out") {
+      // Se o cliente pediu opt-out durante o voo HTTP, não sobrescreve o estado de encerramento da conversa
+      return;
+    }
+
     await supabase
       .from("conversas")
       .update({
-        ...((esperandoVoce ?? 0) > 0 ? {} : { estagio: "respondido" }),
+        ...(preservarEstagio ? {} : { estagio: "respondido" }),
         ultima_mensagem: rascunho.texto_sugerido,
         atualizado_em: agora,
       })
@@ -287,41 +844,6 @@ export function criarEscuta({ supabase, fluxo, maestro, userId, observador = obs
       log.info(`${conversa.nome ?? conversa.telefone} agora está esperando documentos.`);
     }
 
-    /*
-      ==================================================================
-      SO VIRA EXEMPLO O QUE PASSOU PELOS SEUS OLHOS
-
-      E "seus olhos" quer dizer o TEXTO, nao o dado.
-
-      Aqui morava a raiz da linguagem robotica, e ela e um ciclo fechado.
-      Quando voce responde na Fila, o rascunho nasce com origem
-      'consultor' e sai sem segunda aprovacao — correto, voce ja aprovou
-      o dado quando digitou. Mas a FRASE que vai pro cliente quem
-      escreveu foi o modelo:
-
-        voce digitou:  "1600"
-        saiu:          "Consegui liberar 1600. Quer que eu te mande a
-                        simulacao completa?"
-
-      Voce nunca viu essa frase. E ela era gravada em `respostas_boas`
-      como "o jeito do Ryan de responder valor" — e volta no proximo
-      prompt como exemplo a imitar, com peso maior que os exemplos de
-      fabrica.
-
-      Medido na conta real: 15 copias de uma frase que o modelo inventou
-      num teste, mais as frases do print, todas etiquetadas como estilo
-      do consultor. O bot estava aprendendo a ser robo consigo mesmo, e
-      a cada rodada ficava mais convicto.
-
-      Aprende so o que ele leu de verdade:
-
-        origem 'bot' aprovado no painel   ele leu e clicou. Aprende.
-        origem 'lista' aprovado           idem. Aprende.
-        origem 'consultor'                ele aprovou o NUMERO, nao a
-                                          frase. NAO aprende.
-        automatico                        ninguem leu. NAO aprende.
-      ==================================================================
-    */
     const eleLeuOTexto = !rascunho.automatico && rascunho.origem !== "consultor";
     if (eleLeuOTexto) await guardarExemplo(rascunho, conversa);
   }
@@ -357,29 +879,6 @@ export function criarEscuta({ supabase, fluxo, maestro, userId, observador = obs
 
   /* ---------- 3. voce demorou? entao avisa o cliente ---------- */
 
-  /*
-    ==================================================================
-    O AVISO SÓ EXISTE SE A ESPERA FOR LONGA
-
-    O aviso "vou confirmar e já te retorno" saía junto com a ida pra
-    Fila, sempre. Numa conversa real virou isto, três vezes:
-
-      23:32  bot   Vou confirmar isso certinho e já te retorno.
-      23:32  bot   Me manda uma foto do seu documento...
-
-    Quinze segundos entre as duas. O consultor tinha respondido a Fila
-    em catorze — e o cliente viu o bot anunciar que ia verificar e
-    responder logo depois. Ninguém faz isso. Quem responde em quinze
-    segundos só responde.
-
-    Medido nas quatro últimas: 13s, 14s, 22s, 48s. Com um minuto de
-    tolerância, três delas nunca precisariam do aviso.
-
-    O aviso continua garantindo que ninguém fica no vácuo. Só que agora
-    ele é o que sempre deveria ter sido: um pedido de desculpa pela
-    demora, e não um anúncio antes de qualquer demora existir.
-    ==================================================================
-  */
   const DEMORA_QUE_MERECE_AVISO = 60_000;
 
   async function varrerPendenciasDemoradas() {
@@ -402,15 +901,6 @@ export function criarEscuta({ supabase, fluxo, maestro, userId, observador = obs
     if (error || !data?.length) return;
 
     for (const pendencia of data) {
-      /*
-        Já avisei nesta conversa depois que a pendência abriu? Então não
-        aviso de novo.
-
-        Reconheço pelo TEXTO, não por um campo: a coluna `id_pendencia`
-        do rascunho é o que marca "esta pendência já virou resposta", e
-        preenchê-la com um aviso faria a varredura das respondidas achar
-        que o caso já foi entregue. O aviso ia matar a resposta.
-      */
       const { data: recentes } = await supabase
         .from("rascunhos")
         .select("texto_sugerido")
@@ -441,6 +931,38 @@ export function criarEscuta({ supabase, fluxo, maestro, userId, observador = obs
   }
 
   return {
+    varrer: varrerRascunhosAprovados,
+    varrerTudo,
+    varrerRascunhosAprovados,
+    varrerPendenciasRespondidas,
+    rascunhosEmQuarentena() {
+      return Array.from(rascunhosResultadoIncerto);
+    },
+    liberarQuarentenaRascunho(idRascunho) {
+      return rascunhosResultadoIncerto.delete(idRascunho);
+    },
+    async reconciliarEnvios(consultarEvidenciaGateway = null) {
+      const fnEvidencia =
+        consultarEvidenciaGateway ||
+        (typeof maestro?.consultarEvidenciaEntrega === "function"
+          ? (op) => maestro.consultarEvidenciaEntrega(op)
+          : null);
+      const res = await reconciliarOperacoesIncertas({
+        supabase,
+        userId,
+        consultarEvidenciaGateway: fnEvidencia,
+      });
+      for (const det of res.detalhes) {
+        if (
+          det.acao === "confirmado_sem_reenvio" &&
+          det.chaveOperacao?.startsWith("rascunho:")
+        ) {
+          const idRasc = det.chaveOperacao.slice("rascunho:".length);
+          rascunhosResultadoIncerto.delete(idRasc);
+        }
+      }
+      return res;
+    },
     ligar() {
       const canal = supabase
         .channel("vez:motor")

@@ -1,5 +1,5 @@
 import { checarGatilhos } from "./gatilhos.js";
-import { gerarJson } from "./ollama.js";
+import { pensar } from "./ia.js";
 
 /*
   Categorias fixas de proposito. Elas sao as gavetas do "Meu jeito": se o
@@ -40,7 +40,8 @@ const TAMANHO_MAXIMO_DA_REGRA = 90;
   Mensagem com dois assuntos não é óbvia. Se não casa inteira, vai pro
   modelo, que é onde ela deveria ter ido desde o começo.
 */
-const SAUDACAO = "(?:oi+|ol[aá]|e a[ií]|opa|bom dia|boa tarde|boa noite|tudo bem|tudo bom|blz|beleza)";
+const SAUDACAO = "(?:oi+|ol[aá]|e a[ií]|opa|bom dia|boa tarde|boa noite|tudo bem(?:\\s+sim)?|tudo bom(?:\\s+sim)?|tudo certo(?:\\s+sim)?|pode falar|pois n[aã]o|blz|beleza)";
+const AVISO_CONTATO = "(?:vi|recebi)\\s+(?:a\\s+|o\\s+|sua\\s+|seu\\s+)?(?:mensagem|msg|proposta|contato)(?:\\s+no\\s+(?:zap|whatsapp))?";
 const FIM = "[\\s!?.,…]*";
 
 /*
@@ -70,10 +71,18 @@ const OBVIAS = [
     Até três, porque "oi, bom dia, tudo bem?" existe e "oi oi oi oi" não é
     mais saudação, é outra coisa.
   */
-  ["saudacao", new RegExp(`^(?:${SAUDACAO}${FIM}){1,3}$`, "i")],
+  ["saudacao", new RegExp(`^(?:(?:${SAUDACAO}|${AVISO_CONTATO})${FIM}){1,4}$`, "i")],
   [
     "saudacao",
     /^(?:obrigad[oa]|vlw|valeu|muito obrigad[oa]|agradeço|agradecido|show|ótimo|otimo|perfeito|legal|entendi|ok|okay|certo|tá bom|ta bom|blz)[\s!?.,…]*$/i,
+  ],
+  [
+    "saudacao",
+    /^(?:sim|pode|pode mandar|quero|com certeza|claro|bora|vamos|isso|manda|manda sim|aceito)[\s!?.,…]*$/i,
+  ],
+  [
+    "saudacao",
+    /^(?:n[aã]o\s+quero\s+me\s+descadastr\w*|quero\s+continuar\s+recebendo(?:\s+as\s+mensagens?)?|nunca\s+pedi\s+para\s+sair(?:\s+da\s+lista)?|pode\s+continuar(?:\s+mandando)?|voc[êe]s\s+escreveram\b.*como\s+exemplo.*)[\s!?.,…]*$/i,
   ],
   [
     "horario",
@@ -210,7 +219,7 @@ export async function classificar({ texto, contexto }) {
   const obvia = classificarPorRegra(texto);
   if (obvia) return obvia;
 
-  const resposta = await gerarJson({
+  const resposta = await pensar({
     sistema: SISTEMA,
     prompt: contexto
       ? `Conversa até agora:\n${contexto}\n\nClassifique a última mensagem do cliente: "${texto}"`

@@ -29,6 +29,8 @@
 
 import { valorConfiavel } from "./valores.js";
 import { REQUISITOS, ultimoRequisitoPerguntado } from "./requisitos.js";
+import { aceitouAAbordagem } from "./abordagem.js";
+import { classificarNumeroIsoladoContextual } from "./numeros.js";
 
 function simplificar(texto) {
   return String(texto ?? "")
@@ -95,6 +97,65 @@ export function interpretarMensagemCurtaContextual(mensagem, memoria = null, con
       rotuloRecusado: ultimoReq ? REQUISITOS[ultimoReq]?.rotulo : "documento solicitado",
       ultimaPerguntaAgente,
     };
+  }
+
+  // 4. Aceite contextual ou afirmativa ("Sim", "Pode mandar", "Quero", "Claro", "Bora")
+  const jaTemPropostaOuFechamento =
+    Boolean(memoria?.simulacao?.valor || memoria?.simulacao?.parcela || memoria?.simulacao?.expiraEm) ||
+    [
+      "proposta_apresentada",
+      "proposta_enviada",
+      "simulacao_apresentada",
+      "em_negociacao",
+      "fechamento",
+      "documentos",
+      "aguardando_documentos",
+    ].includes(conversa?.etapa);
+
+  if (aceitouAAbordagem(bruto)) {
+    // Quando já existe proposta ou simulação, 'Sim' refere-se ao fechamento da proposta,
+    // e não deve ser desviado para o aceite inicial de abordagem.
+    if (jaTemPropostaOuFechamento) {
+      return null;
+    }
+    return {
+      tipo: "aceite_contextual",
+      emProposta: false,
+      ultimoRequisito: ultimoReq,
+      ultimaPerguntaAgente,
+    };
+  }
+
+  // 5. Número isolado contextual (Missão 02.6)
+  const apenasNumero = /^\s*(?:r\$\s*)?\d[\d.]*(?:,\d{1,2})?\s*%?\s*$/i.test(bruto);
+  if (apenasNumero) {
+    const classificado = classificarNumeroIsoladoContextual(bruto, {
+      perguntaAnterior: ultimaPerguntaAgente,
+      memoria,
+    });
+    if (classificado) {
+      if (classificado.ambiguo && classificado.precisaEsclarecer) {
+        return {
+          tipo: "esclarecimento_numero_ambiguo",
+          numero: classificado.valor,
+          perguntaEsclarecimento: classificado.perguntaEsclarecimento,
+          ultimaPerguntaAgente,
+          classificado,
+        };
+      }
+      return {
+        tipo: "numero_declarado_contextual",
+        tipoDado: classificado.tipo,
+        valor: classificado.valor,
+        formatado: classificado.formatado,
+        rotulo: classificado.rotuloDeclarado,
+        declaradoPeloCliente: true,
+        verificado: false,
+        periodicidadePendente: Boolean(classificado.periodicidadePendente),
+        ultimaPerguntaAgente,
+        classificado,
+      };
+    }
   }
 
   return null;
@@ -197,10 +258,15 @@ export function resolver(mensagem, memoria) {
       return { alvo, tenho: true, simulacao: confiavel.simulacao, de: confiavel.de };
     }
 
+    const expirada = Boolean(
+      confiavel.expirada || memoria?.simulacao?.valida === false || memoria?.simulacao?.desatualizada === true
+    );
+
     return {
       alvo,
       tenho: false,
       porque: confiavel.porque,
+      expirada,
       /*
         NÃO inventa e NÃO repergunta.
 
@@ -208,7 +274,11 @@ export function resolver(mensagem, memoria) {
         confirmar. A de "valor_ja_dito" começa dando razão a ele, porque
         ele tem — se eu deveria ter o número e não tenho, o furo é meu.
       */
-      precisoConfirmar: alvo === "valor_ja_dito" ? "ele diz que eu já passei" : "qual simulação",
+      precisoConfirmar: expirada
+        ? "simulação expirada"
+        : alvo === "valor_ja_dito"
+          ? "ele diz que eu já passei"
+          : "qual simulação",
     };
   }
 
@@ -321,6 +391,9 @@ const SEM_O_DADO = {
     — assumo que vou atrás.
   */
   "qual simulação": "Deixa eu confirmar isso aqui certinho e já te retorno.",
+
+  "simulação expirada":
+    "Como aquela simulação anterior já passou da validade da tabela do banco, vou confirmar os dados atualizados aqui pra não te passar errado.",
 
   /*
     Ele afirma que eu já passei. Se eu tivesse, teria repetido; como não

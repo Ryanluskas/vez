@@ -58,6 +58,9 @@ function espera(tentativa) {
 export function ehPassageiro(erro) {
   if (!erro) return false;
   if (erro instanceof TypeError || erro instanceof ReferenceError) return false;
+  // Operação com resultado desconhecido (ex: timeout em POST de envio de mensagem)
+  // NUNCA deve ser retentada cegamente, sob risco de duplicar mensagem no cliente.
+  if (erro.resultadoIncerto === true) return false;
 
   const m = String(erro.message ?? erro).toLowerCase();
 
@@ -128,7 +131,12 @@ export async function tentar(acao, opcoes = {}) {
     mensagem do cliente sumir sem ninguém saber.
   */
   await aoFalhar?.(ultimoErro);
-  return { ok: false, erro: ultimoErro?.message ?? "falhou" };
+  return {
+    ok: false,
+    erro: ultimoErro?.message ?? "falhou",
+    resultadoIncerto: Boolean(ultimoErro?.resultadoIncerto),
+    causa: ultimoErro ?? null,
+  };
 }
 
 /* ------------------------------------------------------------------

@@ -16,7 +16,7 @@ test("Caso Real Ryan: Cliente pede simulação -> Objeções e Documentos 5 iten
   });
 
   await t.test("2. Fechamento solicita documentos 1 por vez, sem despejar lista de 5 itens", () => {
-    const memoria = { nome: "Ryan Lukas", convenio: "inss", banco: "santander" };
+    const memoria = { nome: "Ryan Lukas", convenio: "inss", banco: "santander", simulacao: { valor: 5000, parcela: 150, de: "consultor", valida: true, expiraEm: new Date(Date.now() + 86400000).toISOString() } };
     const decisao = decidir({
       conversa: { etapa: "qualificado", soVoce: false, temPendenciaAberta: false },
       memoria,

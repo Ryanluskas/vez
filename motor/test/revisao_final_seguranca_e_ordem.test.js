@@ -297,9 +297,10 @@ test("Idempotência de Envio: encaminharDossieAoGrupo persiste texto_pagamento_e
   });
 
   assert.equal(res.ok, true);
-  // O primeiro update deve ter sido da flag texto_pagamento_enviado
-  assert.ok(updatesBanco.length >= 2);
-  assert.equal(updatesBanco[0].dados.texto_pagamento_enviado, true);
+  // O primeiro update deve ser a reserva atômica, seguido imediatamente pelo envio do texto
+  assert.ok(updatesBanco.length >= 3);
+  assert.equal(updatesBanco[0].dados.status, "em_encaminhamento");
+  assert.equal(updatesBanco[1].dados.texto_pagamento_enviado, true);
 });
 
 test("Envio Parcial: autorizarEnvioAoGrupo permite retentativa com status 'erro_envio_parcial'", () => {

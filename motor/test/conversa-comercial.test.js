@@ -42,6 +42,8 @@ import { numerosDeRisco } from "../src/numeros.js";
 
 /* Estado depois da abordagem: é o que a conversa real produz. */
 function depoisDaAbordagem(extra = {}) {
+  const expiraPadrao = new Date(Date.now() + 86400000).toISOString();
+  const sim = extra.simulacao ? { expiraEm: expiraPadrao, ...extra.simulacao } : {};
   return {
     nome: "Ademar",
     banco: "Santander",
@@ -51,8 +53,8 @@ function depoisDaAbordagem(extra = {}) {
     aguardando: "resposta_da_abordagem",
     coletado: {},
     perguntado: {},
-    simulacao: {},
     ...extra,
+    simulacao: sim,
   };
 }
 
@@ -369,7 +371,7 @@ test("a conversa que deu errado, agora inteira", () => {
   /* --- VOCÊ responde na Fila, e isso vira estado --- */
   estado = {
     ...estado,
-    simulacao: { valor: "4200 em 12x de 380", de: "consultor", em: new Date().toISOString() },
+    simulacao: { valor: "4200 em 12x de 380", de: "consultor", em: new Date().toISOString(), expiraEm: new Date(Date.now() + 86400000).toISOString() },
     etapa_comercial: "documentos",
   };
 
@@ -407,7 +409,7 @@ test("a conversa que deu errado, agora inteira", () => {
 
 test("16-17. mudar de assunto e voltar não apaga o estado", () => {
   const estado = depoisDaAbordagem({
-    simulacao: { valor: "4200 em 12x de 380", de: "consultor" },
+    simulacao: { valor: "4200 em 12x de 380", de: "consultor", expiraEm: new Date(Date.now() + 86400000).toISOString() },
     etapa_comercial: "documentos",
   });
 
@@ -430,6 +432,7 @@ test("18-19. retomada horas ou dias depois lê o mesmo estado", () => {
       valor: "4200 em 12x de 380",
       de: "consultor",
       em: new Date(Date.now() - 26 * 60 * 60 * 1000).toISOString(),
+      expiraEm: new Date(Date.now() + 86400000).toISOString(),
     },
     etapa_comercial: "documentos",
   });

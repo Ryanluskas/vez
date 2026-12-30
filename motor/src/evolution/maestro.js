@@ -19,8 +19,8 @@ const RECONFERIR_MS = 30_000;
 export function criarMaestroEvolution({
   supabase,
   userId,
-  serverUrl = process.env.EVOLUTION_SERVER_URL || "http://localhost:8080",
-  apiKey = process.env.EVOLUTION_API_KEY || process.env.EVOLUTION_APIKEY || "vez_evolution_api_key_capitalcred_2026",
+  serverUrl = process.env.EVOLUTION_SERVER_URL || "http://localhost:8085",
+  apiKey = process.env.EVOLUTION_API_KEY || process.env.EVOLUTION_APIKEY || "",
   webhookUrl = process.env.VEZ_WEBHOOK_URL || "http://host.docker.internal:3333/webhook",
   webhookSecret = process.env.VEZ_WEBHOOK_SECRET || null,
   aoMudarEstado = () => {},
@@ -179,7 +179,7 @@ export function criarMaestroEvolution({
       if (!online) {
         log.alerta(
           `[Evolution Maestro] Evolution API não respondeu em ${serverUrl}. ` +
-            `Certifique-se de que o contêiner 'allana-evolution' está ativo no WSL Ubuntu.`
+            `Certifique-se de que o contêiner 'vez-evolution-api' está ativo no WSL Ubuntu.`
         );
       } else {
         log.destaque(`[Evolution Maestro] Conectado à Evolution API em ${serverUrl}.`);
@@ -201,13 +201,24 @@ export function criarMaestroEvolution({
 
       const nomeInstancia = item.nomeInstancia;
       return {
-        async sendMessage(destino, texto) {
+        async sendMessage(destino, texto, opcoes = {}) {
           // Preserva JIDs completos com @ (como @lid e @s.whatsapp.net)
           const destinatario = String(destino || "").trim();
           return clienteEvolution.enviarTexto({
             nomeInstancia,
             numero: destinatario,
             texto,
+            operacaoEnvio: opcoes?.operacaoEnvio ?? null,
+          });
+        },
+        async sendAudio(destino, audioBase64, opcoes = {}) {
+          const destinatario = String(destino || "").trim();
+          return clienteEvolution.enviarAudio({
+            nomeInstancia,
+            numero: destinatario,
+            audioBase64,
+            textoReferencia: opcoes?.textoReferencia || "[áudio]",
+            operacaoEnvio: opcoes?.operacaoEnvio ?? null,
           });
         },
         info: {
@@ -227,6 +238,19 @@ export function criarMaestroEvolution({
 
     quantosLigados() {
       return instanciasLigadas.size;
+    },
+
+    async enviarPedidoSimulacaoGrupo(idConexao, { grupoJid, textoPedido } = {}) {
+      const item = idConexao ? instanciasLigadas.get(idConexao) : null;
+      if (!item || item.estado !== "conectado") {
+        return { ok: false, erro: "Instância de origem não está conectada." };
+      }
+      const res = await clienteEvolution.enviarPedidoSimulacaoGrupo({
+        nomeInstancia: item.nomeInstancia,
+        grupoJid,
+        textoPedido,
+      });
+      return { ...res, nomeInstancia: item.nomeInstancia };
     },
 
     notificarMudancaDeInstancia(nomeInstancia, estado) {

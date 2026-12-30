@@ -1,19 +1,4 @@
-/**
- * ============================================================================
- * CALCULADORA FINANCEIRA CANÔNICA — CAPITALCRED & VEZ (PAINEL FRONTEND)
- *
- * Módulo determinístico para cálculos de redução financeira.
- * Espelha integralmente a lógica de motor/src/comercial/calculadora.js.
- *
- * REGRAS DE DISTRIBUIÇÃO DA REDUÇÃO CAPITALCRED:
- * - Redução Total >= R$ 8.000,00 -> Divisão 50% Cliente / 50% CapitalCred
- * - Redução Total <  R$ 8.000,00 -> Divisão 62% Cliente / 38% CapitalCred
- * ============================================================================
- */
-
-export const CORTE_REDUCAO_CAPITALCRED = 8000.0;
-export const TAXA_PADRAO_SANTANDER = "1,40% a.m.";
-export const PRAZO_PADRAO_MESES = 120;
+export { calcularReducaoCapitalCred } from "./operacao/financeiro.mjs";
 
 export interface ResultadoCalculoCapitalCred {
   valido: boolean;
@@ -32,6 +17,7 @@ export interface ResultadoCalculoCapitalCred {
   empresaFormatado: string | null;
   valorEmpresaFormatado: string | null;
   totalFormatado: string | null;
+  valorTotalFormatado: string | null;
   regra: string;
 }
 
@@ -63,76 +49,4 @@ export function comoDinheiro(n: number | null | undefined): string | null {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   })}`;
-}
-
-/**
- * Calcula a divisão determinística da redução financeira entre Cliente e CapitalCred.
- */
-export function calcularReducaoCapitalCred(
-  valorReducao: unknown
-): ResultadoCalculoCapitalCred | null {
-  let cru = comoNumero(valorReducao);
-
-  if (cru === null || !Number.isFinite(cru) || cru <= 0) {
-    return null;
-  }
-
-  // Normalização monetária para 2 casas decimais estritas
-  cru = Math.round(cru * 100) / 100;
-
-  // Regra de corte exata em R$ 8.000,00
-  if (cru >= CORTE_REDUCAO_CAPITALCRED) {
-    const cliente = Math.round(cru * 0.5 * 100) / 100;
-    const empresa = Math.round((cru - cliente) * 100) / 100;
-    const clienteFormatado = comoDinheiro(cliente);
-    const empresaFormatado = comoDinheiro(empresa);
-    const totalFormatado = comoDinheiro(cru);
-
-    return {
-      valido: true,
-      valorTotal: cru,
-      total: cru,
-      cliente,
-      valorCliente: cliente,
-      empresa,
-      valorEmpresa: empresa,
-      percentualCliente: 50,
-      percCliente: 50,
-      percentualEmpresa: 50,
-      percEmpresa: 50,
-      clienteFormatado,
-      valorClienteFormatado: clienteFormatado,
-      empresaFormatado,
-      valorEmpresaFormatado: empresaFormatado,
-      totalFormatado,
-      regra: "50/50 (Redução a partir de R$ 8.000)",
-    };
-  }
-
-  // Redução abaixo de R$ 8.000,00: 62% cliente / 38% empresa
-  const cliente = Math.round(cru * 0.62 * 100) / 100;
-  const empresa = Math.round((cru - cliente) * 100) / 100;
-  const clienteFormatado = comoDinheiro(cliente);
-  const empresaFormatado = comoDinheiro(empresa);
-  const totalFormatado = comoDinheiro(cru);
-
-  return {
-    valido: true,
-    valorTotal: cru,
-    total: cru,
-    cliente,
-    valorCliente: cliente,
-    empresa,
-    valorEmpresa: empresa,
-    percentualCliente: 62,
-    percCliente: 62,
-    percentualEmpresa: 38,
-    percEmpresa: 38,
-    clienteFormatado,
-    valorClienteFormatado: clienteFormatado,
-    empresaFormatado,
-    valorEmpresaFormatado: empresaFormatado,
-    totalFormatado,
-    regra: "62/38 (Redução abaixo de R$ 8.000)",
-  };
 }

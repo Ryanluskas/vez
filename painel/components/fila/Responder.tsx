@@ -42,6 +42,9 @@ export function Responder({
   );
 
   const [valorTotalBruto, setValorTotalBruto] = useState<string>("");
+  const [parcelaEstruturada, setParcelaEstruturada] = useState<string>("");
+  const [prazoEstruturado, setPrazoEstruturado] = useState<string>("");
+  const [taxaEstruturada, setTaxaEstruturada] = useState<string>("");
   const campoLivre = useRef<HTMLInputElement>(null);
   const campoOculto = useRef<HTMLInputElement>(null);
 
@@ -49,8 +52,25 @@ export function Responder({
 
   const calculo = calcularReducaoCapitalCred(valorTotalBruto);
 
-  const propostaOficial = calculo
-    ? `${primeiroNome ? `${primeiroNome}, ` : ""}rodei sua simulação aqui no sistema. Conseguimos derrubar sua taxa de 2,x% para 1,40% ao mês pelo Santander, atualizando o prazo para 120 meses sem subir um centavo na sua parcela atual. Com essa redução, libera ${calculo.valorClienteFormatado} líquido na sua conta hoje. Ficou bom pra você? Quer seguir com essa liberação?`
+  const payloadEstruturadoSimulador = calculo
+    ? [
+        `Valor líquido: ${calculo.valorClienteFormatado}`,
+        `Redução bruta: ${calculo.valorTotalFormatado}`,
+        `Prestação de serviço: ${calculo.valorEmpresaFormatado}`,
+        parcelaEstruturada.trim() ? `Parcela: R$ ${parcelaEstruturada.trim()}` : null,
+        prazoEstruturado.trim() ? `Prazo: ${prazoEstruturado.trim()} meses` : null,
+        taxaEstruturada.trim() ? `Taxa: ${taxaEstruturada.trim()}% a.m.` : null,
+      ]
+        .filter(Boolean)
+        .join(" | ")
+    : "";
+
+  const previaMensagemSegura = calculo
+    ? `${primeiroNome ? `${primeiroNome}, ` : ""}conferi sua condição aqui no sistema. Com a revisão do seu contrato, conseguimos liberar ${calculo.valorClienteFormatado} líquido na sua conta${
+        parcelaEstruturada.trim() ? `, com parcela de R$ ${parcelaEstruturada.trim()}` : ""
+      }${prazoEstruturado.trim() ? ` em ${prazoEstruturado.trim()} meses` : ""}${
+        taxaEstruturada.trim() ? ` e taxa de ${taxaEstruturada.trim()}% ao mês` : ""
+      }. Quer que eu te passe os detalhes pra seguirmos?`
     : "";
 
   function usarAtalho(texto: string) {
@@ -92,7 +112,7 @@ export function Responder({
             )}
           >
             <Calculator className="h-3.5 w-3.5" />
-            <span>Simulador Santander (CapitalCred)</span>
+            <span>Simulador Estruturado (CapitalCred)</span>
             {categoria === "valor" && (
               <span className="h-1.5 w-1.5 rounded-full bg-jade animate-pulse" />
             )}
@@ -109,12 +129,12 @@ export function Responder({
             )}
           >
             <Edit3 className="h-3.5 w-3.5" />
-            <span>Digitação Livre / Outros Bancos</span>
+            <span>Resposta Estruturada / Outros Dados</span>
           </button>
         </div>
 
         <span className="text-[11px] font-mono text-texto3 hidden sm:inline-block">
-          Taxa oficial: 1,40% · Prazo: 120m
+          Dados financeiros validados por tipo semântico
         </span>
       </div>
 
@@ -126,7 +146,7 @@ export function Responder({
             type="hidden"
             name="resposta"
             ref={campoOculto}
-            value={propostaOficial || valorTotalBruto}
+            value={payloadEstruturadoSimulador || valorTotalBruto}
           />
 
           {/* Atalhos rápidos de valores frequentes */}
@@ -134,10 +154,10 @@ export function Responder({
             <div className="flex items-center justify-between">
               <span className="text-[11px] font-mono uppercase tracking-wider text-texto3 flex items-center gap-1">
                 <Sparkles className="h-3 w-3 text-jade" />
-                Valores Frequentes de Redução Santander
+                Valores Frequentes de Redução Bruta
               </span>
               <span className="text-[11px] text-texto3 font-mono">
-                &lt; R$ 8k = 62/38 · &ge; R$ 8k = 50/50
+                Refinanciamento · 60% cliente / 40% PS
               </span>
             </div>
             <div className="flex flex-wrap gap-1.5">
@@ -159,17 +179,17 @@ export function Responder({
             </div>
           </div>
 
-          {/* Campo Principal: Quanto libera no total no Santander? */}
+          {/* Campos Estruturados */}
           <div className="rounded-xl border border-fio bg-sup p-3.5 space-y-3">
             <div>
               <label
                 htmlFor="input-valor-total"
                 className="block text-[13px] font-semibold text-texto tracking-tight"
               >
-                Quanto libera no total no Santander?
+                Redução Total Apurada no Sistema (Bruto)
               </label>
               <p className="text-[11px] text-texto3 mt-0.5">
-                Digite o valor bruto apurado no sistema do banco Santander. O cálculo de divisão comercial é aplicado automaticamente.
+                Informe o valor bruto da redução apurada no sistema. O valor líquido do cliente é calculado de forma determinística, sem segundo desconto no motor.
               </p>
             </div>
 
@@ -192,7 +212,50 @@ export function Responder({
               />
             </div>
 
-            {/* Painel Reativo de Cálculo: Quanto Falar pro Cliente x Comissão Empresa */}
+            {/* Campos opcionais estruturados (Parcela, Prazo, Taxa) */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1">
+              <div>
+                <label className="block text-[11px] font-medium text-texto3 mb-1">
+                  Parcela Mensal (opcional)
+                </label>
+                <input
+                  type="text"
+                  value={parcelaEstruturada}
+                  onChange={(e) => setParcelaEstruturada(e.target.value)}
+                  placeholder="Ex: 380,00"
+                  disabled={pendente}
+                  className="h-9 w-full rounded-lg border border-fio bg-sup2 px-2.5 font-mono text-[13px] text-texto placeholder:text-texto3"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-medium text-texto3 mb-1">
+                  Prazo em Meses (opcional)
+                </label>
+                <input
+                  type="text"
+                  value={prazoEstruturado}
+                  onChange={(e) => setPrazoEstruturado(e.target.value)}
+                  placeholder="Ex: 84"
+                  disabled={pendente}
+                  className="h-9 w-full rounded-lg border border-fio bg-sup2 px-2.5 font-mono text-[13px] text-texto placeholder:text-texto3"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-medium text-texto3 mb-1">
+                  Taxa a.m. % (opcional)
+                </label>
+                <input
+                  type="text"
+                  value={taxaEstruturada}
+                  onChange={(e) => setTaxaEstruturada(e.target.value)}
+                  placeholder="Ex: 1,65"
+                  disabled={pendente}
+                  className="h-9 w-full rounded-lg border border-fio bg-sup2 px-2.5 font-mono text-[13px] text-texto placeholder:text-texto3"
+                />
+              </div>
+            </div>
+
+            {/* Painel Reativo de Cálculo: Quanto Falar pro Cliente x Prestação de Serviço */}
             {calculo ? (
               <div className="rounded-xl border border-jade/30 bg-jade-fundo/40 p-3 space-y-2.5">
                 <div className="flex items-center justify-between text-[11px] font-mono">
@@ -200,7 +263,7 @@ export function Responder({
                     <TrendingUp className="h-3.5 w-3.5" />
                     {calculo.regra}
                   </span>
-                  <span className="text-texto3">Taxa 1,40% · Prazo 120m</span>
+                  <span className="text-texto3">Cálculo determinístico</span>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
@@ -208,10 +271,10 @@ export function Responder({
                   <div className="rounded-lg bg-sup border border-jade/40 p-2.5 space-y-0.5">
                     <div className="flex items-center justify-between">
                       <span className="text-[11px] font-medium text-texto2">
-                        Falar pro Cliente (Líquido):
+                        Valor Líquido Cliente:
                       </span>
                       <AppleBadge variant="success">
-                        {calculo.percCliente}% na conta
+                        {calculo.percCliente}% líquido
                       </AppleBadge>
                     </div>
                     <div className="text-[18px] font-bold font-mono text-jade">
@@ -219,14 +282,14 @@ export function Responder({
                     </div>
                   </div>
 
-                  {/* Card 2: Comissão CapitalCred */}
+                  {/* Card 2: Prestação de Serviço CapitalCred */}
                   <div className="rounded-lg bg-sup border border-fio p-2.5 space-y-0.5">
                     <div className="flex items-center justify-between">
                       <span className="text-[11px] font-medium text-texto3">
-                        Comissão CapitalCred:
+                        Prestação de Serviço:
                       </span>
                       <AppleBadge variant="outline" dot={false}>
-                        {calculo.percEmpresa}% empresa
+                        {calculo.percEmpresa}% serviço
                       </AppleBadge>
                     </div>
                     <div className="text-[18px] font-semibold font-mono text-texto2">
@@ -235,23 +298,23 @@ export function Responder({
                   </div>
                 </div>
 
-                {/* Prévia da Mensagem Persuasiva Formatada */}
+                {/* Prévia da Mensagem Segura */}
                 <div className="pt-2 border-t border-jade/20">
                   <span className="text-[11px] font-mono uppercase text-texto3 block mb-1">
-                    Prévia da Proposta Oficial:
+                    Prévia dos Dados Autorizados:
                   </span>
                   <p className="text-[13px] leading-relaxed text-texto bg-sup/80 p-2.5 rounded-lg border border-fio font-sans">
-                    &quot;{propostaOficial}&quot;
+                    &quot;{previaMensagemSegura}&quot;
                   </p>
                 </div>
               </div>
             ) : null}
           </div>
 
-          {/* Botão de Envio de Proposta Oficial */}
+          {/* Botão de Envio de Proposta */}
           <div className="flex items-center justify-between gap-3 pt-1">
             <span className="text-[11px] text-texto3">
-              Enviará a proposta persuasiva estruturada na regra Santander 120m.
+              Envia apenas os dados estruturados confirmados, sem promessas automáticas de aprovação ou prazo no mesmo dia.
             </span>
 
             <AppleButton
@@ -265,8 +328,8 @@ export function Responder({
               {pendente
                 ? "Registrando…"
                 : calculo
-                ? `Enviar Proposta (${calculo.valorClienteFormatado})`
-                : "Informe o valor total"}
+                ? `Registrar Simulação (${calculo.valorClienteFormatado})`
+                : "Informe o valor bruto"}
             </AppleButton>
           </div>
 
@@ -278,7 +341,7 @@ export function Responder({
           ) : null}
         </form>
       ) : (
-        /* MODO DIGITAÇÃO LIVRE / RESPOSTA MANUAL */
+        /* MODO DIGITAÇÃO LIVRE / RESPOSTA ESTRUTURADA */
         <form action={enviar} className="space-y-3">
           <input type="hidden" name="id" value={idPendencia} />
 
@@ -307,7 +370,7 @@ export function Responder({
             </div>
           ) : null}
 
-          {/* Campo de Entrada Livre e Botão */}
+          {/* Campo de Entrada e Botão */}
           <div className="flex flex-col sm:flex-row gap-2">
             <div className="relative flex-1">
               <input
@@ -315,7 +378,7 @@ export function Responder({
                 name="resposta"
                 required
                 autoComplete="off"
-                placeholder="Ex: R$ 4.200, em 84x de R$ 138,00 ou margem R$ 350,00"
+                placeholder="Ex: Valor líquido R$ 4.200,00 | Parcela R$ 138,00 | Prazo 84 meses"
                 disabled={pendente}
                 className={cn(
                   "h-10 w-full rounded-xl border border-fio bg-sup px-3.5 text-[14px] text-texto placeholder:text-texto3",
@@ -337,8 +400,7 @@ export function Responder({
           </div>
 
           <p className="text-[12px] text-texto3 leading-relaxed">
-            Digite apenas os números oficiais. O motor formulará a mensagem personalizada no tom
-            da CapitalCred e encaminhará para a aba <strong>Rascunhos</strong> antes de qualquer envio externo.
+            Informe o rótulo do dado (ex.: <code>Valor líquido R$ 4.712,00</code>, <code>Prazo 120 meses</code>, <code>CET 1,85%</code>). O motor preserva cada tipo semântico sem aplicar desconto indevido.
           </p>
 
           {estado.erro ? (

@@ -129,8 +129,16 @@ export function criarMemoria(supabase, userId) {
     if (!atual) return null;
 
     const mudanca = {};
+    const permiteSobrescrever = Boolean(
+      novos.retificar || novos.sobrescrever || novos._permitir_retificacao
+    );
+
     for (const campo of ["nome", "convenio", "banco", "objetivo"]) {
-      if (!atual[campo] && novos[campo]) mudanca[campo] = novos[campo];
+      if (novos[campo]) {
+        if (!atual[campo] || permiteSobrescrever) {
+          mudanca[campo] = novos[campo];
+        }
+      }
     }
 
     if (novos.coletado) {
@@ -425,7 +433,19 @@ export function criarMemoria(supabase, userId) {
   */
   async function guardarSimulacao(
     idConversa,
-    { valor, parcela, taxa, prazo, banco, de, idFonte = null, autorizadoPor = null, validadeDias = 7 } = {}
+    {
+      valor,
+      parcela,
+      taxa,
+      prazo,
+      cet,
+      iof,
+      banco,
+      de,
+      idFonte = null,
+      autorizadoPor = null,
+      validadeDias = 7,
+    } = {}
   ) {
     if (de !== "consultor" && de !== "lista") {
       log.erro(`Recusei gravar simulação de origem "${de}". Só consultor ou lista.`);
@@ -435,35 +455,69 @@ export function criarMemoria(supabase, userId) {
     const atual = await garantir(idConversa);
     const agoraMs = Date.now();
     const agoraIso = new Date(agoraMs).toISOString();
-    const expiraIso = new Date(agoraMs + Number(validadeDias || 7) * 24 * 60 * 60 * 1000).toISOString();
+    const novaExpiracaoIso = new Date(
+      agoraMs + Number(validadeDias || 7) * 24 * 60 * 60 * 1000
+    ).toISOString();
 
     const anterior = atual?.simulacao ?? {};
-    const proximoValor = valor ?? anterior.valor ?? null;
-    const proximaParcela = parcela ?? anterior.parcela ?? null;
-    const proximaTaxa = taxa ?? anterior.taxa ?? null;
-    const proximoPrazo = prazo ?? anterior.prazo ?? null;
-    const proximoBanco = banco ?? anterior.banco ?? atual?.banco ?? null;
+    const expiraAnteriorMs = anterior.expiraEm ? new Date(anterior.expiraEm).getTime() : null;
+    const anteriorExpirada =
+      expiraAnteriorMs !== null && Number.isFinite(expiraAnteriorMs) && agoraMs > expiraAnteriorMs;
+    const anteriorVigente = !anteriorExpirada && anterior.valida !== false;
+
+    // Nunca renova validade (expiraEm) nem ressuscita campos antigos quando apenas um campo secundário é atualizado
+    const informouNovoValorPrincipal = Boolean(valor);
+    const proximoValor = valor ?? (anteriorVigente ? anterior.valor ?? null : null);
+    const proximaParcela = parcela ?? (informouNovoValorPrincipal ? null : anteriorVigente ? anterior.parcela ?? null : null);
+    const proximaTaxa = taxa ?? (informouNovoValorPrincipal ? null : anteriorVigente ? anterior.taxa ?? null : null);
+    const proximoPrazo = prazo ?? (informouNovoValorPrincipal ? null : anteriorVigente ? anterior.prazo ?? null : null);
+    const proximoCet = cet ?? (informouNovoValorPrincipal ? null : anteriorVigente ? anterior.cet ?? null : null);
+    const proximoIof = iof ?? (informouNovoValorPrincipal ? null : anteriorVigente ? anterior.iof ?? null : null);
+    const proximoBanco = banco ?? (anteriorVigente ? anterior.banco : null) ?? atual?.banco ?? null;
+
+    // Só gera novo expiraEm quando uma nova simulação com valor principal é registrada;
+    // atualizações parciais preservam o expiraEm original da simulação anterior.
+    const expiraEfetivo = informouNovoValorPrincipal
+      ? novaExpiracaoIso
+      : anterior.expiraEm ?? novaExpiracaoIso;
+
+    const validadePorCampoAnterior =
+      anteriorVigente && anterior.validadePorCampo && typeof anterior.validadePorCampo === "object"
+        ? { ...anterior.validadePorCampo }
+        : {};
+    if (valor) validadePorCampoAnterior.valor = novaExpiracaoIso;
+    if (parcela) validadePorCampoAnterior.parcela = anterior.expiraEm ?? novaExpiracaoIso;
+    if (taxa) validadePorCampoAnterior.taxa = anterior.expiraEm ?? novaExpiracaoIso;
+    if (prazo) validadePorCampoAnterior.prazo = anterior.expiraEm ?? novaExpiracaoIso;
+    if (cet) validadePorCampoAnterior.cet = anterior.expiraEm ?? novaExpiracaoIso;
+    if (iof) validadePorCampoAnterior.iof = anterior.expiraEm ?? novaExpiracaoIso;
 
     const camposAutorizados = [];
     if (proximoValor) camposAutorizados.push("valor");
     if (proximaParcela) camposAutorizados.push("parcela");
     if (proximaTaxa) camposAutorizados.push("taxa");
     if (proximoPrazo) camposAutorizados.push("prazo");
+    if (proximoCet) camposAutorizados.push("cet");
+    if (proximoIof) camposAutorizados.push("iof");
     if (proximoBanco) camposAutorizados.push("banco");
 
     const simulacao = {
-      ...anterior,
+      ...(anteriorVigente ? anterior : {}),
       ...(proximoValor ? { valor: proximoValor } : {}),
       ...(proximaParcela ? { parcela: proximaParcela } : {}),
       ...(proximaTaxa ? { taxa: proximaTaxa } : {}),
       ...(proximoPrazo ? { prazo: proximoPrazo } : {}),
+      ...(proximoCet ? { cet: proximoCet } : {}),
+      ...(proximoIof ? { iof: proximoIof } : {}),
       ...(proximoBanco ? { banco: proximoBanco } : {}),
       de,
-      idFonte: idFonte ?? anterior.idFonte ?? null,
+      idFonte: idFonte ?? (anteriorVigente ? anterior.idFonte ?? null : null),
       autorizadoPor: autorizadoPor ?? (de === "consultor" ? "consultor_humano" : "lista_verificada"),
-      em: agoraIso,
-      expiraEm: expiraIso,
-      valida: true,
+      em: informouNovoValorPrincipal ? agoraIso : anterior.em ?? agoraIso,
+      atualizadoEm: agoraIso,
+      expiraEm: expiraEfetivo,
+      validadePorCampo: validadePorCampoAnterior,
+      valida: !anteriorExpirada || informouNovoValorPrincipal,
       camposAutorizados,
     };
 
@@ -529,6 +583,14 @@ export function criarMemoria(supabase, userId) {
       ================================================================
     */
     const porRegra = extrairPorRegra(texto);
+    const ehRetificacao =
+      /\b(?:est[aá]\s+errad[oa]|informa[cç][aã]o\s+errada|dado\s+errado|n[aã]o\s+[eé]\s+(?:esse|o\s+santander|o\s+bradesco|o\s+ita[uú]|a\s+caixa|o\s+banco)|meu\s+(?:banco|conv[eê]nio|nome)\s+[eé]|na\s+verdade\s+(?:meu|sou|[eé])|corrigindo)\b/i.test(
+        String(texto ?? "")
+      );
+
+    if (ehRetificacao) {
+      porRegra.retificar = true;
+    }
 
     if (!aindaFalta(memoriaAtual, porRegra)) return porRegra;
 
@@ -566,6 +628,7 @@ export function criarMemoria(supabase, userId) {
       convenio: porRegra.convenio ?? doModelo.convenio,
       banco: porRegra.banco ?? doModelo.banco,
       objetivo: porRegra.objetivo ?? doModelo.objetivo,
+      ...(ehRetificacao ? { retificar: true } : {}),
     };
   }
 
@@ -600,10 +663,17 @@ export function criarMemoria(supabase, userId) {
     return partes.length ? `O que você já sabe deste cliente — ${partes.join(" · ")}.` : "";
   }
 
+  async function retificar(idConversa, campo, novoValor) {
+    if (!["nome", "convenio", "banco", "objetivo"].includes(campo)) return null;
+    log.info(`[Memória] Retificação de ${campo}: "${novoValor}"`);
+    return aprender(idConversa, { [campo]: novoValor, retificar: true });
+  }
+
   return {
     ler,
     garantir,
     aprender,
+    retificar,
     aprenderDaAbordagem,
     guardarSimulacao,
     guardarContextoCampanha,

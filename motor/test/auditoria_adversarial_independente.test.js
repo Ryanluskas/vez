@@ -351,8 +351,7 @@ test("HMAC Adversarial: Tentativa de envio para JID não oficial (não @g.us) é
 
 /**
  * Oráculo matemático independente baseado nas regras de negócio oficiais:
- * - Se redução < 8000.00: 62% cliente / 38% empresa
- * - Se redução >= 8000.00: 50% cliente / 50% empresa
+ * - PS de 40%, arredondada primeiro. O cliente recebe o restante.
  * - Arredondamento monetário estrito de duas casas decimais
  */
 function oraculoFinanceiroIndependente(valor) {
@@ -365,12 +364,10 @@ function oraculoFinanceiroIndependente(valor) {
   // Normalização para 2 casas decimais estritas (padrão monetário)
   valor = Math.round(valor * 100) / 100;
 
-  const corte = 8000.0;
-  const eh5050 = valor >= corte;
-  const percCliente = eh5050 ? 0.5 : 0.62;
-
-  const cliente = Math.round(valor * percCliente * 100) / 100;
-  const empresa = Math.round((valor - cliente) * 100) / 100;
+  const centavos = Math.round(valor * 100);
+  const ps = Math.floor((centavos * 4 + 5) / 10);
+  const cliente = (centavos - ps) / 100;
+  const empresa = ps / 100;
 
   return {
     valido: true,
@@ -399,8 +396,8 @@ test("Validação Financeira Independente: Casos de fronteira e precisão sub-ce
     assert.equal(calcEngine.cliente, oraculo.cliente, `Valor cliente deve bater para ${c.desc}`);
     assert.equal(calcEngine.empresa, oraculo.empresa, `Valor empresa deve bater para ${c.desc}`);
     assert.equal(
-      calcEngine.cliente + calcEngine.empresa,
-      calcEngine.valorTotal,
+      Math.round(calcEngine.cliente * 100) + Math.round(calcEngine.empresa * 100),
+      Math.round(calcEngine.valorTotal * 100),
       `Soma cliente + empresa deve ser identicamente igual ao total para ${c.desc}`
     );
   }

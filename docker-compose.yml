@@ -16,7 +16,7 @@ services:
     environment:
       POSTGRES_DB: ${EVOLUTION_DB_NAME:-evolution}
       POSTGRES_USER: ${EVOLUTION_DB_USER:-evolution_user}
-      POSTGRES_PASSWORD: ${EVOLUTION_DB_PASSWORD:-substitua_por_senha_db_evolution_forte}
+      POSTGRES_PASSWORD: ${EVOLUTION_DB_PASSWORD:?Defina EVOLUTION_DB_PASSWORD no arquivo .env.evolution antes de iniciar o servico}
     volumes:
       - evolution_postgres_data:/var/lib/postgresql/data
     networks:
@@ -47,7 +47,7 @@ services:
       retries: 5
 
   evolution-api:
-    image: atendai/evolution-api:v2.2.3
+    image: ${EVOLUTION_IMAGE:-evoapicloud/evolution-api:v2.3.7}
     container_name: vez-evolution-api
     restart: unless-stopped
     depends_on:
@@ -59,16 +59,16 @@ services:
       # Configurações do Servidor
       SERVER_TYPE: http
       SERVER_PORT: 8080
-      SERVER_URL: ${EVOLUTION_SERVER_URL:-http://localhost:8080}
+      SERVER_URL: ${EVOLUTION_SERVER_URL:-http://localhost:8085}
 
       # Chave de autenticação global da Evolution API
-      AUTHENTICATION_API_KEY: ${EVOLUTION_API_KEY:-substitua_por_chave_evolution_aleatoria_32_chars}
+      AUTHENTICATION_API_KEY: ${EVOLUTION_API_KEY:?Defina EVOLUTION_API_KEY no arquivo .env.evolution antes de iniciar o servico}
       AUTHENTICATION_EXPOSE_IN_FETCH_INSTANCES: "true"
 
       # Banco de dados dedicado da Evolution
       DATABASE_ENABLED: "true"
       DATABASE_PROVIDER: postgresql
-      DATABASE_CONNECTION_URI: postgresql://${EVOLUTION_DB_USER:-evolution_user}:${EVOLUTION_DB_PASSWORD:-substitua_por_senha_db_evolution_forte}@evolution-postgres:5432/${EVOLUTION_DB_NAME:-evolution}?schema=public
+      DATABASE_CONNECTION_URI: postgresql://${EVOLUTION_DB_USER:-evolution_user}:${EVOLUTION_DB_PASSWORD:?Defina EVOLUTION_DB_PASSWORD no arquivo .env.evolution antes de iniciar o servico}@evolution-postgres:5432/${EVOLUTION_DB_NAME:-evolution}?schema=public
       DATABASE_CONNECTION_CLIENT_NAME: evolution_api
 
       # Redis dedicado para cache e mensageria
@@ -88,8 +88,10 @@ services:
       LOG_LEVEL: ERROR,WARN,INFO
       LOG_COLOR: "true"
       LOG_BAILEYS: error
+    extra_hosts:
+      - "host.docker.internal:${WSL_HOST_IP:-host-gateway}"
     ports:
-      - "127.0.0.1:8080:8080"
+      - "127.0.0.1:${EVOLUTION_HOST_PORT:-8085}:8080"
     healthcheck:
       test: ["CMD-SHELL", "wget -q --spider http://localhost:8080/ || exit 1"]
       interval: 15s
@@ -98,6 +100,42 @@ services:
       start_period: 20s
     volumes:
       - evolution_instances_data:/evolution/instances
+    networks:
+      - vez-network
+
+  # ----------------------------------------------------------------------------
+  # WAHA (WhatsApp HTTP API) — Ambiente Isolado de Homologação (Engine NOWEB)
+  # Operação paralela e independente, preservando a Evolution API v2 ativa.
+  # ----------------------------------------------------------------------------
+  waha:
+    profiles: ["waha"]
+    image: devlikeapro/waha:latest
+    container_name: vez-waha
+    restart: unless-stopped
+    environment:
+      WHATSAPP_DEFAULT_ENGINE: NOWEB
+      WAHA_API_KEY: ${WAHA_API_KEY:-}
+      WAHA_PORT: 3000
+      WAHA_PRINT_QR: "false"
+      WHATSAPP_RESTART_ALL_SESSIONS: "true"
+      WHATSAPP_HOOK_URL: ${WAHA_WEBHOOK_URL:-http://host.docker.internal:3333/webhook}
+      WHATSAPP_HOOK_EVENTS: "message,message.any,session.status,message.ack"
+    extra_hosts:
+      - "host.docker.internal:${WSL_HOST_IP:-host-gateway}"
+    ports:
+      - "127.0.0.1:${WAHA_HOST_PORT:-3005}:3000"
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "wget -q --spider --header=\"X-Api-Key: ${WAHA_API_KEY:-}\" http://localhost:3000/api/server/version || exit 1",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    volumes:
+      - waha_sessions_data:/app/.sessions
     networks:
       - vez-network
 
@@ -113,3 +151,5 @@ volumes:
     name: vez_evolution_redis_data
   evolution_instances_data:
     name: vez_evolution_instances_data
+  waha_sessions_data:
+    name: vez_waha_sessions_data

@@ -1,0 +1,166 @@
+/* Conversas usa rolagem independente para manter a lista e o editor à mão. */
+.vez-chat {
+  display: grid;
+  grid-template-columns: clamp(16rem, 31%, 22rem) minmax(0, 1fr);
+  min-height: 26rem;
+  height: calc(100dvh - var(--vez-top) - var(--vez-bottom));
+}
+.vez-chat-list, .vez-chat-thread { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.vez-chat-list { background: var(--v-sup); border-inline-end: 1px solid var(--v-fio); }
+.vez-chat-thread { background: var(--v-fundo); }
+.vez-chat-list-head { padding: .9rem 1rem .75rem; border-bottom: 1px solid var(--v-fio); display: grid; gap: .7rem; }
+.vez-chat-list-head h1 { font-size: 1.23rem; font-weight: 650; letter-spacing: -.035em; }
+.vez-chat-contacts { overflow: auto; overscroll-behavior: contain; }
+.vez-chat-contacts .vez-empty { margin: .7rem; padding: .8rem; align-items: flex-start; }
+.vez-chat-contact {
+  display: flex;
+  align-items: flex-start;
+  gap: .65rem;
+  padding: .7rem .78rem;
+  border-inline-start: 2px solid transparent;
+  border-bottom: 1px solid var(--v-fio);
+  transition: background-color 130ms ease, border-color 130ms ease;
+}
+.vez-chat-contact:is(:hover, :focus-visible) { background: var(--v-sup2); }
+.vez-chat-contact[data-selecionada="true"] { background: var(--v-jade-fundo); border-inline-start-color: var(--v-jade); }
+.vez-chat-contact:focus-visible, .vez-chat-history:focus-visible { outline-offset: -3px; }
+.vez-chat-quente { font-size: .69rem; color: var(--v-quente); padding: .1rem .38rem; border-radius: 5px; background: var(--v-erro-fundo); }
+.vez-chat-head {
+  flex: none;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: .6rem;
+  padding: .65rem 1rem;
+  background: var(--v-sup);
+  border-bottom: 1px solid var(--v-fio);
+}
+.vez-chat-person, .vez-chat-status, .vez-chat-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .36rem; }
+.vez-chat-person { flex-wrap: nowrap; min-width: 0; gap: .58rem; }
+.vez-chat-person-text { min-width: 0; }
+.vez-chat-person h2 { font-weight: 640; font-size: .98rem; letter-spacing: -.02em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vez-chat-actions { flex: none; }
+.vez-chat-back { display: none; }
+.vez-chat-copy {
+  color: var(--v-texto3);
+  border-radius: 5px;
+  padding: .32rem;
+  cursor: pointer;
+}
+.vez-chat-copy:hover { color: var(--v-jade); background: var(--v-jade-fundo); }
+.vez-chat-history {
+  flex: 1;
+  overflow: auto;
+  overscroll-behavior: contain;
+  min-height: 5.5rem;
+  padding: .85rem clamp(.8rem, 3vw, 2rem);
+}
+.vez-chat-history > ol { display: grid; gap: .85rem; max-width: 54rem; margin-inline: auto; }
+.vez-chat-history > .vez-empty { max-width: 27rem; margin: clamp(.5rem, 5vh, 3rem) auto 0; }
+.vez-chat-message { width: fit-content; max-width: min(84%, 38rem); }
+.vez-chat-message[data-direcao="enviada"] { justify-self: end; }
+.vez-chat-bubble {
+  border-radius: 12px 12px 12px 3px;
+  background: var(--vez-mensagem-recebida);
+  border: 1px solid var(--v-fio);
+  padding: .57rem .75rem;
+  font-size: .87rem;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  box-shadow: 0 1px 2px #0001;
+}
+.vez-chat-message[data-direcao="enviada"] .vez-chat-bubble {
+  border-radius: 12px 12px 3px 12px;
+  background: var(--vez-mensagem-enviada);
+}
+.vez-chat-time { font: .67rem / 1.35 var(--fonte-mono), monospace; color: var(--v-texto3); white-space: nowrap; }
+.vez-chat-message .vez-chat-time { padding: .18rem .25rem 0; }
+.vez-chat-message[data-direcao="enviada"] .vez-chat-time { text-align: end; }
+.vez-chat-simulator { flex-shrink: 0; }
+.vez-chat-shortcuts, .vez-chat-composer {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: .5rem;
+  padding: .55rem .75rem;
+  background: var(--v-sup);
+  border-top: 1px solid var(--v-fio);
+}
+.vez-chat-shortcuts { overflow-x: auto; scrollbar-width: thin; padding-block: .42rem; }
+.vez-chat-composer { gap: .65rem; align-items: flex-end; }
+.vez-chat-composer button { min-height: 2.65rem; padding-inline: .75rem; border-radius: 8px; }
+.vez-chat-input {
+  flex: 1;
+  min-width: 0;
+  field-sizing: content;
+  min-height: 2.65rem;
+  max-height: 7rem;
+  resize: none;
+  padding: .6rem .7rem;
+  border: 1px solid var(--v-fio);
+  border-radius: 8px;
+  background: var(--v-sup2);
+  color: var(--v-texto);
+  font-size: .87rem;
+  line-height: 1.45;
+}
+.vez-chat-input:focus { border-color: var(--v-jade); background: var(--v-sup); }
+.vez-dialog.vez-chat-details {
+  inset: 0 0 0 auto;
+  margin: 0;
+  width: min(24rem, 100%);
+  max-width: 100%;
+  height: 100dvh;
+  max-height: none;
+  overflow: auto;
+  border-radius: 14px 0 0 14px;
+  transform: translateX(.9rem);
+}
+.vez-dialog.vez-chat-details[open] { transform: none; }
+.vez-chat-details-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .7rem;
+  background: var(--v-sup);
+  padding: .9rem 1rem;
+  border-bottom: 1px solid var(--v-fio);
+}
+.vez-chat-details-head h2 { font-size: 1.08rem; font-weight: 630; }
+.vez-chat-details-head p { color: var(--v-jade); font-size: .74rem; }
+.vez-chat-details-body { padding: 1rem; display: grid; gap: 1rem; overflow-wrap: anywhere; }
+.vez-chat-details-body label { gap: .45rem; }
+@starting-style {
+  .vez-dialog.vez-chat-details[open] { transform: translateX(.9rem); }
+}
+@media (max-width: 899px) {
+  .vez-chat { grid-template-columns: minmax(0, 1fr); }
+  .vez-chat[data-conversa-aberta="false"] .vez-chat-thread,
+  .vez-chat[data-conversa-aberta="true"] .vez-chat-list { display: none; }
+  .vez-chat-back { display: inline-flex; }
+}
+@media (max-width: 600px) {
+  .vez-chat-head { padding: .52rem .65rem; gap: .36rem; }
+  .vez-chat-avatar { display: none; }
+  .vez-chat-head :is(button, a) { min-height: 2.75rem; }
+  .vez-chat-head .vez-chat-copy { min-height: 1.75rem; }
+  .vez-chat-input { font-size: 1rem; }
+  .vez-chat-composer button { min-height: 2.75rem; }
+}
+@media (max-width: 370px) {
+  .vez-chat-head { flex-wrap: wrap; }
+  .vez-chat-actions { margin-inline-start: auto; }
+}
+@media (max-height: 730px) {
+  .vez-chat-simulator { max-height: 27dvh; overflow: auto; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vez-shell :is(.vez-dialog, .vez-toast, .vez-fila-quick button svg) { transition: none; }
+  .vez-dialog.vez-chat-details { transform: none; }
+}
+.vez-chat-result { padding: .55rem .65rem; border-radius: 7px; background: var(--v-jade-fundo); color: var(--v-jade); font-size: .8rem; }
+.vez-chat-result[data-nivel="erro"] { background: var(--v-erro-fundo); color: var(--v-erro); }

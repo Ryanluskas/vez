@@ -75,7 +75,10 @@ const VERBO_DE_DINHEIRO =
 const GATILHOS = [
   {
     motivo: "pediu atendimento humano",
-    padrao: /\b(falar\s+com\s+(?:um\s+)?(?:humano|atendente|consultor|gerente|pessoa)|atendente\s+humano|pessoa\s+de\s+verdade|atendimento\s+humano|passa\s+pra\s+algu[eé]m)\b/,
+    padrao:
+      /\b(?:falar\s+com\s+(?:uma?\s+|algum[a]?\s+)?(?:humano|atendente|consultor|gerente|pessoa)|atendente\s+humano|(?:pessoa|alguem|humano|atendente|consultor)\s+de\s+verdade|atendimento\s+humano|(?:passa|passar|transfere|transferir|chama|chamar|encaminhe|encaminhar)\s+(?:pra|para|pro|ao?)?\s*(?:uma?\s+)?(?:alguem|humano|atendente|consultor|pessoa)|quero\s+(?:uma?\s+)?(?:pessoa|humano|atendente|consultor)(?:\s+de\s+verdade)?|tem\s+(?:algu[eé]m|uma?\s+pessoa)\s+humano|(?:n[aã]o\s+quero|sem)\s+(?:rob[oô]|m[aá]quina|bot)[,\s]+(?:quero|me\s+passa|passa)\s+(?:uma?\s+)?(?:pessoa|humano|atendente|consultor))\b/i,
+    negacao:
+      /\b(?:n[aã]o\s+(?:quero|vou|posso|preciso(?:\s+de)?)\s+(?:falar\s+com(?:\s+(?:uma?\s+|algum[a]?\s+)?)?(?:humano|atendente|consultor|gerente|pessoa|ningu[eé]m)|atendimento(?!\s+com\s+rob[oô])|atendente(?:\s+agora)?)|sem\s+(?:atendente|humano|consultor)|n[aã]o\s+precisa\s+de\s+(?:atendente|humano|pessoa)|n[aã]o\s+quero\s+falar\s+com\s+ningu[eé]m)\b/i,
   },
   {
     motivo: "perguntou quanto libera",
@@ -181,8 +184,11 @@ const GATILHOS = [
 export function checarGatilhos(texto) {
   const limpo = normalizar(texto);
 
-  for (const { padrao, motivo } of GATILHOS) {
-    if (padrao.test(limpo)) return { travou: true, motivo };
+  for (const { padrao, motivo, negacao } of GATILHOS) {
+    if (padrao.test(limpo)) {
+      if (negacao && negacao.test(limpo)) continue;
+      return { travou: true, motivo };
+    }
   }
 
   return { travou: false, motivo: null };

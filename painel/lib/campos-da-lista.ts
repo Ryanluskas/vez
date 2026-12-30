@@ -75,4 +75,12 @@ export type Lista = {
   linhas: number;
   ativa: boolean;
   criado_em: string;
+  cidade?: string | null;
+  estado?: string | null;
+  convenio?: string | null;
+  origem?: string | null;
+  id_conexao?: string | null;
+  situacao?: string | null;
+  responsavel?: string | null;
+  historico?: Array<Record<string, unknown>> | null;
 };

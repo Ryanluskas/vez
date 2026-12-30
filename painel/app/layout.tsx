@@ -28,8 +28,13 @@ export const metadata: Metadata = {
     template: "%s · Vez",
   },
   description:
-    "Atendimento de WhatsApp com IA para consultores de credito. O que a IA nao sabe vira fila, na ordem de chegada.",
+    "Central privada de operações comerciais do Ryan (CapitalCred).",
   applicationName: "Vez",
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "black-translucent",
+    title: "Vez",
+  },
 };
 
 export const viewport: Viewport = {
@@ -44,7 +49,7 @@ export const viewport: Viewport = {
   pra quem escolheu claro. Roda enquanto o navegador ainda esta lendo o
   HTML — antes do React existir, entao nao adianta useEffect aqui.
 */
-const semPiscar = `(function(){try{var t=localStorage.getItem("vez:tema");if(t)document.documentElement.setAttribute("data-tema",t)}catch(e){}})()`;
+const semPiscar = `(function(){try{var t=localStorage.getItem("vez:tema");if(t==="claro"||t==="escuro")document.documentElement.setAttribute("data-tema",t)}catch(e){}})()`;
 
 export default function RootLayout({
   children,

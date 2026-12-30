@@ -8,12 +8,14 @@ export function AppleSearchInput({
   value,
   onChange,
   placeholder = "Buscar...",
+  rotulo = placeholder,
   className,
   onClear,
 }: {
   value: string;
   onChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
   placeholder?: string;
+  rotulo?: string;
   className?: string;
   onClear?: () => void;
 }) {
@@ -24,22 +26,22 @@ export function AppleSearchInput({
         aria-hidden="true"
       />
       <input
-        type="text"
+        type="search"
+        aria-label={rotulo}
         value={value}
         onChange={onChange}
         placeholder={placeholder}
         className={cn(
-          "w-full h-10 pl-10 pr-9 rounded-2xl bg-sup2 border border-fio text-[13px] text-texto",
+          "w-full h-10 pl-10 pr-9 rounded-xl bg-sup2 border border-fio text-[13px] text-texto [&::-webkit-search-cancel-button]:hidden",
           "placeholder:text-texto3 transition-all duration-200",
           "focus:outline-none focus:border-jade focus:bg-sup focus:ring-2 focus:ring-jade/20"
         )}
       />
-      {value && (
+      {value && onClear && (
         <button
           type="button"
-          onClick={() => {
-            if (onClear) onClear();
-          }}
+          aria-label="Limpar busca"
+          onClick={onClear}
           className="absolute right-3 p-1 rounded-full text-texto3 hover:text-texto hover:bg-sup3 transition-colors"
         >
           <X className="h-3.5 w-3.5" />

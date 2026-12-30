@@ -24,17 +24,10 @@
   ============================================================================
 */
 
-/*
-  Os campos que podem chegar ao cliente, e de onde cada um sai na planilha.
-
-  A chave é o nome curto que aparece no painel; `coluna` é o cabeçalho da
-  planilha. Planilha com outro cabeçalho simplesmente não preenche o campo —
-  melhor um campo vazio que um campo com o número errado.
-*/
 export const CAMPOS_DA_LISTA = {
   reducao_total: {
     rotulo: "Redução total",
-    ajuda: "Quanto o cliente economiza no total. É sobre este que a porcentagem incide.",
+    ajuda: "Quanto o cliente recebe líquido na redução. É sobre o bruto que a porcentagem incide.",
     coluna: "Reducao_Total",
     tipo: "dinheiro",
     aplicaPorcentagem: true,
@@ -80,13 +73,6 @@ import {
 
 export { comoNumero, comoDinheiro, calcularReducaoCapitalCred };
 
-/*
-  O telefone da planilha vira o mesmo formato que o WhatsApp entrega.
-
-  Guardamos os últimos 8 dígitos junto porque o WhatsApp às vezes entrega o
-  número sem o nono dígito, às vezes com, às vezes com o 55 na frente e às
-  vezes sem. Casar só pelo número inteiro perderia cliente de verdade.
-*/
 export function normalizarTelefone(ddd, celular) {
   const so = (v) => String(v ?? "").replace(/\D/g, "");
   const d = so(ddd);
@@ -96,10 +82,6 @@ export function normalizarTelefone(ddd, celular) {
   const inteiro = `55${d}${c}`.replace(/^(55)+/, "55");
   return { telefone: inteiro, curto: c.slice(-8) };
 }
-
-/* ------------------------------------------------------------------
-   Montar o que o bot pode falar
------------------------------------------------------------------- */
 
 function contratosDe(dados) {
   const saida = [];
@@ -121,13 +103,6 @@ function contratosDe(dados) {
   return saida;
 }
 
-/*
-  Devolve só o que o consultor liberou, já com a porcentagem aplicada.
-
-  `porcentagem` é multiplicação: 66 sobre 100 dá 66. O consultor pensa nisso
-  como "eu passo 66 pro cliente", e é assim que ele configura no painel.
-  Também aceita "capitalcred" ou função para cálculo dinâmico da regra 50/50 e 62/38.
-*/
 export function montarValores(dados, { campos = [], porcentagem = 100 } = {}) {
   const liberados = new Set(campos);
   const valores = {};
@@ -151,18 +126,16 @@ export function montarValores(dados, { campos = [], porcentagem = 100 } = {}) {
     const cru = comoNumero(dados[def.coluna]);
     if (cru === null) continue;
 
-    /*
-      A redução sai reduzida. O modelo recebe o número já final e não sabe
-      que existiu outro — não há como ele "arredondar de volta".
-    */
     let valor = cru;
     if (def.aplicaPorcentagem) {
       if (porcentagem === "capitalcred" || porcentagem === "dinamica") {
-        valor = cru >= 8000 ? cru * 0.5 : cru * 0.62;
+        const calc = calcularReducaoCapitalCred(cru);
+        valor = calc.valido ? calc.cliente : 0;
       } else if (typeof porcentagem === "function") {
         valor = porcentagem(cru);
       } else {
-        valor = (cru * Number(porcentagem)) / 100;
+        const pct = Number(porcentagem);
+        valor = pct === 100 ? cru : Math.round(Math.round(cru * 100) * (pct / 100)) / 100;
       }
     }
 
@@ -174,16 +147,12 @@ export function montarValores(dados, { campos = [], porcentagem = 100 } = {}) {
   return { valores, numeros };
 }
 
-/*
-  Vira o texto que entra no prompt, no lugar da resposta do consultor.
-
-  Formato de bilhete, não de relatório: é isso que o consultor digitaria na
-  Fila, e o redator já sabe embrulhar exatamente esse formato.
-*/
 export function emTexto(valores) {
   const linhas = [];
 
-  if (valores.reducao_total) linhas.push(`economia total: ${valores.reducao_total}`);
+  if (valores.reducao_total) {
+    linhas.push(`valor líquido liberado ao cliente (economia total: ${valores.reducao_total})`);
+  }
   if (valores.soma_parcelas) linhas.push(`paga hoje por mês: ${valores.soma_parcelas}`);
   if (valores.saldo_devedor) linhas.push(`saldo devedor: ${valores.saldo_devedor}`);
   if (valores.margem_livre) linhas.push(`margem livre: ${valores.margem_livre}`);
@@ -200,18 +169,6 @@ export function emTexto(valores) {
   return linhas.join(" · ");
 }
 
-/* ------------------------------------------------------------------
-   Buscar o cliente
------------------------------------------------------------------- */
-
-/*
-  Procura o telefone nas listas ATIVAS. Primeiro pelo número inteiro;
-  depois pelos últimos 8 dígitos, que é o que sobrevive às variações do
-  WhatsApp.
-
-  Nunca estoura: sem tabela, sem lista ou sem cliente, a resposta é a mesma
-  — não achei. E não achar é um estado normal, não um erro.
-*/
 export function criarLista(supabase, userId) {
   async function preferenciasDaLista() {
     const { data } = await supabase
@@ -251,10 +208,8 @@ export function criarLista(supabase, userId) {
       .or(`telefone.eq.${so},telefone_curto.eq.${curto}`)
       .limit(5);
 
-    // Tabela ainda não criada (19_listas.sql): é ausência, não erro.
     if (error || !data?.length) return null;
 
-    // Filtra candidatos que pertencem a outro DDD (evita vazamento por colisão de 8 dígitos)
     const compativeis = data.filter((d) => {
       const telCand = String(d.telefone ?? "").replace(/\D/g, "");
       if (telCand === so) return true;
@@ -267,10 +222,6 @@ export function criarLista(supabase, userId) {
 
     if (compativeis.length === 0) return null;
 
-    /*
-      Dois clientes com o mesmo final de telefone no mesmo DDD. Não dá pra
-      escolher, e escolher errado é falar o saldo de um pro outro. Devolve nada.
-    */
     if (compativeis.length > 1) {
       const exato = compativeis.filter((d) => String(d.telefone ?? "").replace(/\D/g, "") === so);
       if (exato.length !== 1) return null;
@@ -283,11 +234,6 @@ export function criarLista(supabase, userId) {
   return {
     preferenciasDaLista,
 
-    /*
-      O que o bot pode dizer sobre este telefone, agora.
-      Devolve null quando não há nada — e quem chama trata isso como o
-      caminho normal, não como falha.
-    */
     async valoresPara(telefone) {
       const cliente = await buscarPorTelefone(telefone);
       if (!cliente) return null;
@@ -307,7 +253,6 @@ export function criarLista(supabase, userId) {
         lista: cliente.listas?.nome ?? null,
         porcentagem,
         valores,
-        // O que o validador vai aceitar como número legítimo no rascunho.
         numeros,
         texto: emTexto(valores),
       };

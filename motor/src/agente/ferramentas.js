@@ -321,20 +321,23 @@ export const FERRAMENTAS = {
       convenio: { tipo: "texto" },
       banco: { tipo: "texto" },
       objetivo: { tipo: "texto" },
+      retificar: { tipo: "booleano" },
     },
 
-    async executar({ id_conversa, ...fatos }, { memoria }) {
+    async executar({ id_conversa, retificar, ...fatos }, { memoria }) {
       const novos = Object.fromEntries(
         Object.entries(fatos).filter(([, v]) => v !== undefined)
       );
       if (Object.keys(novos).length === 0) return { gravou: false, motivo: "nenhum fato novo" };
 
       /*
-        `aprender` só grava campo vazio: o primeiro relato do cliente vale
-        mais que a segunda leitura do modelo numa frase ambígua.
+        `aprender` só grava campo vazio, exceto quando `retificar === true`
+        (correção explícita do próprio cliente).
       */
       const antes = await memoria.ler(id_conversa);
-      const depois = await memoria.aprender(id_conversa, novos);
+      const depois = await memoria.aprender(id_conversa, novos, {
+        retificar: Boolean(retificar),
+      });
 
       const mudou = ["nome", "convenio", "banco", "objetivo"].filter(
         (c) => antes?.[c] !== depois?.[c]

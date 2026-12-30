@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Vez Lab · Conversas sintéticas</title>
+  <link rel="stylesheet" href="./painel.css">
+  <script src="./painel.js" defer></script>
+</head>
+<body>
+  <header class="topo">
+    <div class="topo-interno">
+      <div class="marca"><span>vez</span><span class="marca-separador" aria-hidden="true"></span><span>Lab</span></div>
+      <span class="ambiente"><span aria-hidden="true"></span> Ambiente sintético</span>
+      <div class="topo-acoes">
+        <button id="atualizar" type="button">Atualizar</button>
+        <label class="botao botao-primario" for="importar">Importar JSON</label>
+        <input class="arquivo" id="importar" type="file" accept=".json,application/json">
+      </div>
+    </div>
+  </header>
+
+  <main class="pagina">
+    <section class="cabecalho" aria-labelledby="titulo">
+      <div>
+        <h1 id="titulo">Conversas sintéticas</h1>
+        <p>Inspecione o atendimento do Vez, as decisões do motor e as falhas de cada cenário.</p>
+      </div>
+      <div class="seletor-execucoes" id="seletor-execucoes" hidden>
+        <label for="execucao">Execução</label>
+        <select id="execucao"></select>
+      </div>
+    </section>
+    <p id="estado" class="estado" role="status" aria-live="polite">Carregando execuções locais…</p>
+
+    <section id="vazio" class="vazio superficie" aria-labelledby="vazio-titulo">
+      <div class="skeleton" id="skeleton" aria-hidden="true"><span></span><span></span><span></span></div>
+      <h2 id="vazio-titulo" hidden>Abra uma execução</h2>
+      <p id="vazio-texto" hidden>Importe o relatório JSON gerado pelo Vez Lab para revisar as conversas.</p>
+      <label id="vazio-acao" class="botao botao-primario" for="importar" hidden>Importar relatório</label>
+    </section>
+
+    <div id="conteudo" hidden>
+      <section class="resumo superficie" aria-label="Resumo da execução">
+        <dl>
+          <div><dt>Conversas</dt><dd id="total">—</dd></div>
+          <div><dt>Aprovadas</dt><dd id="aprovadas">—</dd></div>
+          <div><dt>Com ressalvas</dt><dd id="ressalvas">—</dd></div>
+          <div><dt>Reprovadas</dt><dd id="reprovadas">—</dd></div>
+          <div><dt>Nota média</dt><dd id="media">—</dd></div>
+        </dl>
+      </section>
+
+      <section class="comparacao" aria-label="Comparar execuções">
+        <label for="comparar">Comparar com</label>
+        <select id="comparar"></select>
+        <p id="comparacao-resumo" class="texto-secundario"></p>
+      </section>
+
+      <div class="bancada">
+        <aside class="navegador superficie" aria-labelledby="lista-titulo">
+          <div class="navegador-topo">
+            <h2 id="lista-titulo">Conversas</h2>
+            <label class="sr-only" for="busca">Buscar por perfil, cliente ou cenário</label>
+            <input id="busca" type="search" placeholder="Buscar por perfil ou cenário">
+            <div class="linha-filtros">
+              <label class="sr-only" for="filtro">Filtrar por resultado</label>
+              <select id="filtro">
+                <option value="">Todos os resultados</option>
+                <option value="REPROVADO">Reprovadas</option>
+                <option value="APROVADO_COM_RESSALVAS">Com ressalvas</option>
+                <option value="APROVADO">Aprovadas</option>
+                <option value="SEM_AVALIACAO">Sem avaliação</option>
+              </select>
+              <span id="quantidade"></span>
+            </div>
+          </div>
+          <ul id="lista" class="lista"></ul>
+        </aside>
+        <section id="detalhe" class="detalhe superficie" aria-labelledby="detalhe-titulo">
+          <div class="detalhe-topo">
+            <div>
+              <p id="cenario-id" class="cenario-id"></p>
+              <h2 id="detalhe-titulo" tabindex="-1">Selecione uma conversa</h2>
+              <p id="perfil" class="texto-secundario"></p>
+            </div>
+            <button id="reproduzir" class="botao botao-primario" type="button" hidden>Reproduzir cenário</button>
+          </div>
+          <div id="inspecao" hidden>
+            <div id="veredito" class="veredito"></div>
+            <div id="diferenca" class="diferenca" hidden></div>
+            <p id="replay-estado" class="replay-estado" role="status" aria-live="polite"></p>
+            <div class="abas" role="group" aria-label="Detalhes da conversa">
+              <button type="button" data-aba="transcricao" aria-pressed="true" aria-controls="aba-conteudo">Transcrição</button>
+              <button type="button" data-aba="avaliacao" aria-pressed="false" aria-controls="aba-conteudo">Avaliação</button>
+              <button type="button" data-aba="eventos" aria-pressed="false" aria-controls="aba-conteudo">Eventos e estado</button>
+            </div>
+            <section id="aba-conteudo" class="aba-conteudo" aria-label="Transcrição"></section>
+          </div>
+        </section>
+      </div>
+    </div>
+  </main>
+</body>
+</html>

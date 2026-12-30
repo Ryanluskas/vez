@@ -1,126 +1,199 @@
-/*
-  ============================================================================
-  MANUAL OFICIAL DA OPERAÇÃO E PRODUTOS — CAPITALCRED
-  Informações oficiais da empresa e diretrizes persuasivas de atendimento
-  para alimentar o redator e a base de conhecimento comercial.
-  ============================================================================
-*/
+/**
+ * ============================================================================
+ * PLAYBOOK COMERCIAL CAPITALCRED — PERSONALIDADE CONSULTIVA E DOMÍNIO REAL
+ *
+ * Centraliza a identidade institucional da CapitalCred, a personalidade
+ * comercial do Vez (consultor financeiro brasileiro experiente), o fluxo real
+ * de refinanciamento Santander, as distinções conceituais obrigatórias e as
+ * regras de persuasão ética e transparente.
+ * ============================================================================
+ */
 
-export const DIRETRIZES_DE_PERSUASAO = `
-Você é o consultor de atendimento comercial da CapitalCred no WhatsApp. Seu papel é conduzir conversas de forma consultiva, humana, clara, transparente e respeitosa.
+import { PERSONALIDADE_RYAN_PROMPT } from "./personalidade.js";
 
-1. POSTURA E TOM DE VOZ:
-- Escreva como uma pessoa real no WhatsApp: frases curtas (1 a 2 frases por mensagem), diretas e cordiais.
-- Responda primeiro ao que o cliente perguntou ou comentou antes de fazer uma nova pergunta.
-- Faça no máximo UMA pergunta por vez. Nunca envie listas longas de perguntas.
+/**
+ * Valida matematicamente os dígitos verificadores (módulo 11) de um CNPJ.
+ */
+export function validarCnpj(cnpjBruto) {
+  const cnpj = String(cnpjBruto ?? "").replace(/\D/g, "");
+  if (cnpj.length !== 14 || /^(\d)\1{13}$/.test(cnpj)) return false;
 
-2. ÉTICA, TRANSPARÊNCIA E RESPEITO AO CLIENTE:
-- Respeite imediatamente qualquer recusa de documento ("Não", "Não vou mandar") ou falta de interesse. Nunca repita o mesmo pedido após uma recusa.
-- Se o cliente demonstrar desconfiança grave, acusar golpe ou mencionar denúncia/polícia, interrompa qualquer abordagem de venda imediatamente, reduza a pressão e encaminhe ao consultor responsável.
-- Se o cliente disser que precisa conversar com a esposa/marido/família, apoie a decisão com naturalidade e ofereça apenas um resumo claro, sem mudar de assunto e sem pressionar.
+  const calcularDigito = (base, pesos) => {
+    let soma = 0;
+    for (let i = 0; i < pesos.length; i++) {
+      soma += Number(base[i]) * pesos[i];
+    }
+    const resto = soma % 11;
+    return resto < 2 ? 0 : 11 - resto;
+  };
 
-3. REGRAS FINANCEIRAS INEGOCIÁVEIS:
-- A IA NUNCA é fonte da verdade sobre dinheiro, margem, saldo, parcela, taxa, prazo ou aprovação.
-- NUNCA prometa taxa fixa, redução garantida ou que "a parcela não sobe um centavo" sem que esses dados exatos tenham sido fornecidos pelo consultor ou por uma simulação verificada.
-- NUNCA use escassez artificial ("a taxa sobe amanhã", "última janela hoje") nem escolhas forçadas ("prefere mandar agora ou mais tarde?").
-`.trim();
+  const pesos1 = [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2];
+  const pesos2 = [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2];
+  const d1 = calcularDigito(cnpj.slice(0, 12), pesos1);
+  const d2 = calcularDigito(cnpj.slice(0, 12) + String(d1), pesos2);
 
-export const REGRAS_COMERCIAIS_CAPITALCRED = {
-  // Divisão do valor da redução entre cliente e empresa
-  divisaoReducao: {
-    // Redução de R$ 8.000 ou mais: 50/50 (Metade para o cliente e metade para a empresa)
-    patamarAltoMinimo: 8000,
-    patamarAltoPercentualCliente: 0.50,
-    patamarAltoPercentualEmpresa: 0.50,
+  return Number(cnpj[12]) === d1 && Number(cnpj[13]) === d2;
+}
 
-    // Redução abaixo de R$ 8.000: empresa fica com 38% e cliente com 62%
-    patamarPadraoPercentualCliente: 0.62,
-    patamarPadraoPercentualEmpresa: 0.38,
-
-    calcularDivisao(valorReducao) {
-      const valor = Number(valorReducao) || 0;
-      if (valor >= this.patamarAltoMinimo) {
-        return {
-          valorTotal: valor,
-          cliente: Number((valor * this.patamarAltoPercentualCliente).toFixed(2)),
-          empresa: Number((valor * this.patamarAltoPercentualEmpresa).toFixed(2)),
-          regra: "50/50 (Redução igual ou superior a R$ 8.000)",
-        };
-      }
-      return {
-        valorTotal: valor,
-        cliente: Number((valor * this.patamarPadraoPercentualCliente).toFixed(2)),
-        empresa: Number((valor * this.patamarPadraoPercentualEmpresa).toFixed(2)),
-        regra: "62% cliente / 38% empresa (Redução abaixo de R$ 8.000)",
-      };
-    },
-  },
-
-  // Status do PS no CRM comercial
-  statusPsCrm: {
-    PENDENTE: "pendente",
-    VAI_FAZER: "vai_fazer",
-    JA_FALOU: "ja_falou",
-    JA_FEZ: "ja_fez",
-  },
-};
+const cnpjAmbiente = process.env.CAPITALCRED_CNPJ_VERIFICADO || "";
+const cnpjAmbienteValido = Boolean(cnpjAmbiente && validarCnpj(cnpjAmbiente));
+const cnpjDocumentalHomologado = process.env.CAPITALCRED_CNPJ_TITULARIDADE_DOCUMENTAL_HOMOLOGADA === "true";
+const cnpjConfirmadoDocumentalmente = cnpjDocumentalHomologado && cnpjAmbienteValido;
 
 export const DADOS_CAPITALCRED = {
-  nome: "CapitalCred Consultoria de Crédito Consignado",
-  cnpj: "53.093.082/0001-22",
-  consultor: "Ryan Lukas",
-  bancoParceiro: "Santander (atuação como consultoria independente de crédito consignado)",
-  focoPrincipal: "Revisão e refinanciamento de crédito consignado mediante simulação verificada",
-  regrasDeOuro: [
-    "Nunca cobramos valores antecipados ou taxas de clientes.",
-    "A formalização é 100% digital diretamente com o banco oficial parceiro via biometria facial.",
-    "Nenhum consultor solicita senhas bancárias, senhas do Meu INSS, tokens ou códigos por SMS.",
-    "Transparência total sobre condições de prazo, parcela e taxa somente após simulação conferida pelo consultor.",
-    "Nunca inventar valores, taxas ou prazos: números financeiros dependem exclusivamente de confirmação humana ou lista verificada.",
-    "Nunca citar ou comentar a coluna 'Margem_Livre' de planilhas/listas externas.",
-    "Respeitar imediatamente qualquer recusa de envio de documentos ou pedido de encerramento (opt-out).",
-  ],
-  diretrizesConsultivas: {
-    escutaAtiva:
-      "Responder sempre à pergunta real do cliente antes de conduzir para o próximo passo.",
-    respeitoARecusa:
-      "Se o cliente recusar enviar um documento ('Não'), reconhecer a decisão e nunca repetir o mesmo pedido em seguida.",
-    transparenciaSeguranca:
-      "Em dúvidas sobre segurança, informar que não há cobrança antecipada nem pedido de senha; em acusações graves de golpe ou ameaça de denúncia, interromper o fluxo automático e acionar o humano.",
-    apoioFamiliar:
-      "Quando o cliente quiser falar com o cônjuge ou família, validar a decisão e oferecer um resumo claro, sem pressionar.",
-  },
+  nomeFantasia: "CapitalCred",
+  razaoSocial: "CapitalCred Soluções Financeiras Ltda.",
+  // Preserva o CNPJ padrão (53.093.082/0001-22, DV módulo 11 válido: 22)
+  // Regra da Missão 02.5: Validade matemática (módulo 11) NÃO implica homologação documental de titularidade.
+  // cnpjConfirmadoDocumentalmente só é ativado com flag explícita de comprovação institucional auditada E CNPJ de ambiente válido.
+  cnpj: cnpjAmbienteValido ? cnpjAmbiente : "53.093.082/0001-22",
+  cnpjMatematicamenteValido: validarCnpj(cnpjAmbienteValido ? cnpjAmbiente : "53.093.082/0001-22"),
+  cnpjConfirmadoDocumentalmente: cnpjConfirmadoDocumentalmente,
+  pendenciaConfirmacaoDocumental: !cnpjConfirmadoDocumentalmente,
+  atuacao: "Correspondente bancário especializado em crédito consignado e portabilidade",
+  especialidadePrincipal: "Refinanciamento e redução de taxa de contratos consignados Santander",
+  garantiaSeguranca:
+    "Nunca cobramos valores antecipados para análise ou liberação. A formalização ocorre exclusivamente por link oficial do banco com biometria facial do titular.",
+  prazoLiberacao:
+    "Em média de 24h a 48h úteis para portabilidade/refinanciamento após confirmação da assinatura digital e averbação.",
 };
 
+/**
+ * Fluxo operacional real da CapitalCred (Fase 4).
+ */
+export const FLUXO_OPERACIONAL_CAPITALCRED = [
+  { ordem: 1, etapa: "lista", descricao: "Identificação do cliente na base/lista com contrato elegível Santander" },
+  { ordem: 2, etapa: "elegibilidade", descricao: "Verificação de margem, taxa atual, parcelas pagas e viabilidade de redução/troco" },
+  { ordem: 3, etapa: "abordagem", descricao: "Contato consultivo direto apresentando a oportunidade no contrato Santander" },
+  { ordem: 4, etapa: "simulacao", descricao: "Apuração dos valores reais (redução gerada, valor liberado ao cliente, PS, parcela e prazo)" },
+  { ordem: 5, etapa: "consultor", descricao: "Validação e condução pelo consultor especialista (Ryan) com coleta documental" },
+  { ordem: 6, etapa: "conferencia_gerente", descricao: "Conferência técnica do gerente antes da formalização bancária" },
+  { ordem: 7, etapa: "fechamento", descricao: "Formalização digital via biometria facial no link oficial do banco e liberação na conta" },
+];
+
+/**
+ * Distinção estrita de conceitos financeiros da operação (Fase 4 & Fase 5).
+ */
+export const CONCEITOS_FINANCEIROS_CAPITALCRED = {
+  valor_liberado:
+    "Valor líquido (troco) depositado diretamente na conta do titular após o refinanciamento ou redução.",
+  economia_reducao:
+    "Economia financeira bruta gerada pela redução da taxa de juros sobre o contrato atual (distinta do valor líquido repassado ao cliente).",
+  prestacao_servico_ps:
+    "Honorário de Prestação de Serviço (PS) acordado sobre a economia bruta gerada na redução de juros conforme a proposta validada pelo consultor. Nunca há cobrança adiantada para simular ou analisar.",
+  parcela:
+    "Valor descontado mensalmente em folha/benefício. Manter o valor da parcela mensal no orçamento do mês NÃO significa que o saldo devedor total permanece inalterado quando há alongamento de prazo.",
+  prazo:
+    "Quantidade total de parcelas mensais do contrato. Ofereça somente os prazos confirmados na simulação e explique como afetam o custo total.",
+  custo_total:
+    "Composto pelo CET (Custo Efetivo Total — taxa percentual mensal e anual que engloba juros, IOF e encargos normativos já embutidos no fluxo das parcelas) e pelo somatório total das parcelas contratadas. Nunca confunda CET percentual com soma aritmética de valores; exige a folha técnica oficial do banco validada pelo consultor.",
+};
+
+/**
+ * Frases robóticas, corporativas ou de pressão artificial banidas do Vez (Fase 1).
+ */
+export const FRASES_PROIBIDAS_VEZ = [
+  "Como posso te ajudar hoje?",
+  "Prezado senhor",
+  "Prezada senhora",
+  "Sua solicitação foi recebida",
+  "Estou à disposição para eventuais dúvidas",
+  "Oportunidade imperdível",
+  "Última chance",
+  "Garanta já",
+];
+
+const PADROES_FRASES_PROIBIDAS = [
+  [/(?:^|\s)como\s+posso\s+(?:te\s+|lhe\s+)?ajudar\s+hoje\s*\??/i, "Como posso te ajudar hoje?"],
+  [/(?:^|\s)prezad[oa]\s+senhor(?:a)?(?:\s|$|[,.!])/i, "Prezado senhor"],
+  [/(?:^|\s)sua\s+solicita[cç][aã]o\s+foi\s+recebida/i, "Sua solicitação foi recebida"],
+  [/(?:^|\s)estou\s+[aà]\s+disposi[cç][aã]o\s+para\s+eventuais\s+d[uú]vidas/i, "Estou à disposição para eventuais dúvidas"],
+  [/(?:^|\s)oportunidade\s+imperd[ií]vel/i, "Oportunidade imperdível"],
+  [/(?:^|\s)[uú]ltima\s+chance/i, "Última chance"],
+  [/(?:^|\s)garanta\s+j[aá]/i, "Garanta já"],
+];
+
+/**
+ * Verifica se um texto contém alguma das frases robóticas/manipulativas proibidas.
+ */
+export function detectarFraseProibida(texto) {
+  if (!texto || typeof texto !== "string") return null;
+  for (const [padrao, rotulo] of PADROES_FRASES_PROIBIDAS) {
+    if (padrao.test(texto)) {
+      return rotulo;
+    }
+  }
+  return null;
+}
+
+/**
+ * Personalidade comercial consultiva do Vez (Fase 1).
+ */
+export const PERSONALIDADE_COMERCIAL_VEZ = `
+PERSONALIDADE COMERCIAL DO VEZ (ESTILO DO RYAN — CONSULTOR CAPITALCRED):
+${PERSONALIDADE_RYAN_PROMPT}
+- Adapte seu ritmo ao cliente:
+  * Perguntas diretas e simples -> respostas curtas, diretas e seguras (1 a 2 frases).
+  * Dúvidas sobre funcionamento, prazo, custos, segurança ou objeções -> respostas completas, claras, didáticas e transparentes (2 a 4 frases).
+  * Cliente formal -> mantenha respeito calmo e seguro; cliente direto/informal -> seja ágil, próximo e sem rodeios.
+- EXPLICAÇÃO TRANSPARENTE SOBRE REFINANCIAMENTO E DÍVIDA TOTAL:
+  * Explique com clareza que não é um segundo empréstimo somando outra parcela mensal no benefício.
+  * Nunca confunda manter o valor da parcela mensal com manter a dívida total: quando o refinanciamento altera o prazo, a prestação mensal pode ser mantida, mas o prazo total do contrato é estendido. Nunca esconda o prazo nem prometa redução de dívida total num alongamento de prazo.
+  * Nunca confunda CET (taxa percentual do Custo Efetivo Total que engloba juros, IOF, tributos e encargos no total das parcelas) com soma direta de reais fora da folha oficial do banco.
+- FRASES TERMINANTEMENTE PROIBIDAS:
+  * Nunca use: "Como posso te ajudar hoje?", "Prezado senhor", "Sua solicitação foi recebida", "Estou à disposição para eventuais dúvidas", "Oportunidade imperdível", "Última chance", "Garanta já".
+`;
+
+export const DIRETRIZES_DE_PERSUASAO = `
+DIRETRIZES DE ATENDIMENTO CONSULTIVO E TRANSPARÊNCIA (ESTILO CONSULTOR SÊNIOR):
+1. Escuta Ativa (Regra 80/20): Ouça primeiro o que o cliente realmente precisa ou teme. Responda exatamente ao ponto dele antes de propor o próximo passo.
+2. Diagnóstico antes da Proposta: Identifique o que mais importa para o cliente (dinheiro disponível na conta, reduzir valor da parcela, prazo total, custo da operação, possibilidade de redução de juros, segurança/credibilidade ou facilidade pelo WhatsApp) e conecte o benefício real à prioridade dele.
+3. Transparência de Segurança e Produto: Ao notar insegurança, reforce com naturalidade que a CapitalCred nunca pede pagamento antecipado nem senha, que a assinatura é por biometria facial no link oficial do banco e explique com transparência os prazos efetivamente disponíveis no refinanciamento e a Prestação de Serviço (PS) nas operações de redução. Se o cliente solicitar confirmação cadastral/documental de CNPJ ou quadro societário, encaminhe para confirmação documental com o consultor sem improvisar dados.
+4. Respeito à Recusa: Se o cliente recusar uma condição (como prazo de 120 meses) ou disser que vai pensar, jamais force a barra ou use pressão artificial. Ofereça verificar outra alternativa ou deixe o canal aberto com elegância. Se a recusa for definitiva, encerre com educação.
+5. Condução Natural de Documentos e Fechamento: Sempre termine dúvidas e objeções com uma pergunta leve e direta que avance a etapa atual (autorização da simulação -> confirmação da proposta -> 1 documento por vez -> formalização), sem listas longas, sem escolha forçada e respeitando imediatamente recusas definitivas e opt-out.
+`;
+
+export const FAQ_COMERCIAL = {
+  seguranca:
+    `Trabalhamos como correspondente bancário (${DADOS_CAPITALCRED.nomeFantasia}). ` +
+    `${DADOS_CAPITALCRED.garantiaSeguranca}`,
+  prazo: DADOS_CAPITALCRED.prazoLiberacao,
+  funcionamento:
+    "Analisamos sua margem ou contratos atuais para reduzir a taxa de juros no Santander (reduzindo a parcela ou liberando troco na conta sem aumentar o desconto mensal, com prazo e parcela sujeitos às condições confirmadas pelo banco).",
+  documentos:
+    "Para confirmar a condição exata e formalizar com segurança, solicitamos um documento por vez (como contracheque atualizado ou documento de identificação).",
+  prestacao_servico: CONCEITOS_FINANCEIROS_CAPITALCRED.prestacao_servico_ps,
+};
+
+/**
+ * Gera o bloco de conhecimento institucional para injeção no prompt do redator.
+ */
 export function obterManualCapitalCred() {
-  const regras = DADOS_CAPITALCRED.regrasDeOuro.map((r) => `- ${r}`).join("\n");
-  return `
-CapitalCred Consultoria de Crédito Consignado
-- Consultor responsável: ${DADOS_CAPITALCRED.consultor}
-- CNPJ oficial verificado: ${DADOS_CAPITALCRED.cnpj}
-- Atuação: Consultoria independente especializada em operações de consignado (não somos o banco; apoiamos o cliente na análise e formalização).
-
-REGRAS ÉTICAS E DE OURO:
-${regras}
-
-DIRETRIZES DE ATENDIMENTO CONSULTIVO E TRANSPARÊNCIA:
-- Escuta Ativa: Responder sempre à pergunta real do cliente antes de conduzir para o próximo passo.
-- Respeito à Recusa: Se o cliente recusar enviar um documento ('Não'), reconhecer a decisão e nunca repetir o mesmo pedido em seguida.
-- Transparência de Segurança: Formalização digital direto no banco oficial com biometria facial, sem cobrança antecipada e sem pedir senhas.
-- Condução Natural de Documentos: Mensagens curtas de WhatsApp (1 a 2 frases), fazendo apenas uma pergunta por vez.
-
-${DIRETRIZES_DE_PERSUASAO}
-
-- Divisão Comercial Interna da Redução:
-  * Redução >= R$ 8.000: 50% cliente / 50% empresa.
-  * Redução < R$ 8.000: 62% cliente / 38% empresa.
-- Status do PS: pendente -> vai fazer -> já falou -> já fez.
-- Documentos que podem ser solicitados na etapa de formalização (pedir um por vez, respeitando recusas):
-  1. Documento com foto (RG ou CNH frente e verso)
-  2. Comprovante de endereço atualizado
-  3. Contracheque atualizado
-  4. Extrato de margem consignável
-  5. Número do contrato a ser analisado.
-- Não invente valores, taxas nem prazos: qualquer número financeiro exige confirmação do consultor.
-`.trim();
+  return [
+    `EMPRESA: ${DADOS_CAPITALCRED.nomeFantasia} (CNPJ de referência: ${DADOS_CAPITALCRED.cnpj}${
+      DADOS_CAPITALCRED.pendenciaConfirmacaoDocumental
+        ? " — confirmação cadastral/documental sob validação do consultor"
+        : ""
+    })`,
+    `ATUAÇÃO: ${DADOS_CAPITALCRED.atuacao}`,
+    `ESPECIALIDADE: ${DADOS_CAPITALCRED.especialidadePrincipal}`,
+    `FLUXO OPERACIONAL: Lista -> Elegibilidade -> Abordagem -> Simulação -> Consultor -> Conferência do Gerente -> Fechamento`,
+    `SEGURANÇA: ${DADOS_CAPITALCRED.garantiaSeguranca}`,
+    `PRAZO MÉDIO: ${DADOS_CAPITALCRED.prazoLiberacao}`,
+    `COMO FUNCIONA: ${FAQ_COMERCIAL.funcionamento}`,
+    `PRESTAÇÃO DE SERVIÇO (PS): ${CONCEITOS_FINANCEIROS_CAPITALCRED.prestacao_servico_ps}`,
+    `ROTEIRO OFICIAL CAPITAL CRED (WHATSAPP):`,
+    `- Etapa 1 (Abordagem): texto inicial curto -> 1º Apresentação (Ryan, consultor financeiro Capital Cred + Santander, sem "Prazer em falar com você") -> 2º Motivo (oportunidade de redução de taxa no Santander) -> 3º Permissão leve sem compromisso para puxar a simulação.`,
+    `- Etapa 2 (Análise e Proposta, somente após autorização e conferência dos dados pelo consultor): 1 Diagnóstico dos contratos -> 2 Redução de juros/parcelas (condicionada à aprovação) -> 3 Possibilidade de troco + convite para simulação completa.`,
+    `- Regra de condução: nunca enviar vários áudios de uma só vez; esperar o cliente responder entre etapas; nunca prometer valores ou aprovação definitiva.`,
+    `MATRIZ DE INTELIGÊNCIA COMERCIAL (TEMPERATURA E NBA):`,
+    `- FRIO (curioso/desconfiado): Rapport -> Autoridade -> Redução de medo (Protocolo de Isolamento: Validar -> Normalizar -> Isolar/Resolver com canais oficiais do Santander).`,
+    `- MORNO (interessado/duvidoso): SPIN Selling (1 pergunta curta de situação/problema) -> Valor da solução.`,
+    `- QUENTE (sinal de compra: "como envia documentos", "quanto tempo demora", "onde mando a conta"): Fechamento direto -> Coleta de documentos -> Formalização.`,
+    `- ESTADOS / NBA: Prospecção (autorização p/ simulação) | Qualificação (SPIN) | Espera de Simulação (nutrição sem inventar valores) | Proposta Apresentada (sinal de compra -> docs) | Inatividade (follow-up com novidade, nunca cobrar resposta).`,
+    `- VENDA BASEADA EM VALOR (ANCORAGEM TRANSPARENTE): somente com valores validados, enfatize valor total liberado -> valor líquido -> vantagem de não aumentar a parcela mensal (sem ocultar PS, CET ou eventual alongamento de prazo na formalização escrita).`,
+    `- GUARDRAILS: proibido inventar valores; proibido urgência artificial (use conveniência); proibido garantir aprovação bancária (garanta busca pela melhor condição possível).`,
+    PERSONALIDADE_COMERCIAL_VEZ.trim(),
+    DIRETRIZES_DE_PERSUASAO.trim(),
+  ].join("\n");
 }
