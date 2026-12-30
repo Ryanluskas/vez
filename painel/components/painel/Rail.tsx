@@ -5,14 +5,22 @@ import { usePathname } from "next/navigation";
 import {
   LayoutDashboard,
   MessageSquare,
-  Clock,
+  Flame,
+  Calculator,
+  FolderOpen,
   Users,
   RotateCcw,
-  FileEdit,
+  FileSpreadsheet,
+  BarChart3,
+  Target,
+  Bot,
+  FlaskConical,
+  AudioLines,
+  BookOpen,
+  ShieldAlert,
   Smartphone,
-  Cpu,
+  HeartPulse,
   Activity,
-  Sliders,
   Settings,
 } from "lucide-react";
 import { cn } from "@/lib/cn";
@@ -22,70 +30,82 @@ type ItemNav = {
   nome: string;
   icone: React.ComponentType<{ className?: string; strokeWidth?: number }>;
   contagem?: number;
+  exato?: boolean;
 };
 
 export function Rail({
   abertas,
-  rascunhos,
   followups = 0,
   motorLigado,
 }: {
   abertas: number;
-  rascunhos: number;
+  rascunhos?: number;
   followups?: number;
   motorLigado: boolean;
+  laboratorioLocal?: boolean;
 }) {
   const operacao: ItemNav[] = [
-    { href: "/visao-geral", nome: "Visão Geral", icone: LayoutDashboard },
+    { href: "/visao-geral", nome: "Visão geral", icone: LayoutDashboard },
     { href: "/conversas", nome: "Atendimento", icone: MessageSquare },
-    { href: "/fila", nome: "Fila de Triage", icone: Clock, contagem: abertas },
-    { href: "/clientes", nome: "CRM & Clientes", icone: Users },
+    { href: "/oportunidades", nome: "Oportunidades", icone: Flame, contagem: abertas },
+    { href: "/simulacoes", nome: "Simulações", icone: Calculator },
+    { href: "/documentacao", nome: "Documentação", icone: FolderOpen },
+    { href: "/clientes-para-crm", nome: "Clientes para o CRM", icone: Users },
     { href: "/followups", nome: "Follow-ups", icone: RotateCcw, contagem: followups },
-    { href: "/rascunhos", nome: "Rascunhos", icone: FileEdit, contagem: rascunhos },
   ];
 
-  const plataforma: ItemNav[] = [
-    { href: "/conexao", nome: "WhatsApp Evolution", icone: Smartphone },
-    { href: "/ia", nome: "Modelos IA", icone: Cpu },
-    { href: "/atividade", nome: "Auditoria & Logs", icone: Activity },
-    { href: "/meu-jeito", nome: "Playbook CapitalCred", icone: Sliders },
-    { href: "/configuracoes", nome: "Ajustes", icone: Settings },
+  const comercial: ItemNav[] = [
+    { href: "/listas", nome: "Listas e campanhas", icone: FileSpreadsheet },
+    { href: "/desempenho", nome: "Desempenho", icone: BarChart3 },
+    { href: "/metas", nome: "Metas", icone: Target },
+    { href: "/copiloto", nome: "Copiloto", icone: Bot },
+  ];
+
+  const inteligencia: ItemNav[] = [
+    { href: "/laboratorio", nome: "Laboratório", icone: FlaskConical, exato: true },
+    { href: "/voz", nome: "Voz e áudios", icone: AudioLines },
+    { href: "/conhecimento", nome: "Conhecimento", icone: BookOpen },
+    { href: "/qualidade", nome: "Qualidade", icone: ShieldAlert },
+  ];
+
+  const sistema: ItemNav[] = [
+    { href: "/conexao", nome: "WhatsApp", icone: Smartphone },
+    { href: "/saude", nome: "Saúde do sistema", icone: HeartPulse },
+    { href: "/atividade", nome: "Auditoria", icone: Activity },
+    { href: "/configuracoes", nome: "Configurações", icone: Settings },
+  ];
+
+  const grupos = [
+    { titulo: "Operação", itens: operacao },
+    { titulo: "Comercial", itens: comercial },
+    { titulo: "Inteligência", itens: inteligencia },
+    { titulo: "Sistema", itens: sistema },
   ];
 
   return (
     <nav
       aria-label="Menu principal"
-      className="hidden w-[220px] shrink-0 flex-col justify-between border-r border-fio bg-sup p-3 md:flex select-none"
+      className="hidden w-[220px] shrink-0 flex-col justify-between border-r border-fio bg-sup p-3 md:flex select-none overflow-y-auto"
     >
-      <div className="flex flex-col gap-5">
-        <div>
-          <span className="px-2.5 text-[11px] font-mono uppercase tracking-wider text-texto3 font-medium">
-            Operação
-          </span>
-          <div className="mt-1 flex flex-col gap-0.5">
-            {operacao.map((item) => (
-              <LinkDoRail key={item.href} item={item} />
-            ))}
+      <div className="flex flex-col gap-4">
+        {grupos.map((g) => (
+          <div key={g.titulo}>
+            <span className="px-2.5 text-[10px] font-mono uppercase tracking-wider text-texto3 font-medium">
+              {g.titulo}
+            </span>
+            <div className="mt-1 flex flex-col gap-0.5">
+              {g.itens.map((item) => (
+                <LinkDoRail key={item.href} item={item} />
+              ))}
+            </div>
           </div>
-        </div>
-
-        <div>
-          <span className="px-2.5 text-[11px] font-mono uppercase tracking-wider text-texto3 font-medium">
-            Plataforma
-          </span>
-          <div className="mt-1 flex flex-col gap-0.5">
-            {plataforma.map((item) => (
-              <LinkDoRail key={item.href} item={item} />
-            ))}
-          </div>
-        </div>
+        ))}
       </div>
 
-      {/* Rodapé — Estado do Sistema */}
-      <div className="mt-auto pt-3 border-t border-fio">
+      <div className="mt-4 pt-3 border-t border-fio">
         <Link
-          href="/conexao"
-          className="flex items-center justify-between p-2 rounded-[6px] hover:bg-sup2 transition-colors group"
+          href="/saude"
+          className="flex items-center justify-between p-2 rounded-[6px] hover:bg-sup2 transition-colors"
         >
           <div className="flex items-center gap-2">
             <span
@@ -95,15 +115,13 @@ export function Rail({
               )}
             />
             <div className="flex flex-col">
-              <span className="text-[12px] font-medium text-texto leading-none">
-                Sistema
-              </span>
+              <span className="text-[12px] font-medium text-texto leading-none">Sistema</span>
               <span className="text-[11px] text-texto2 mt-0.5 leading-none">
-                {motorLigado ? "Operacional" : "Desconectado"}
+                {motorLigado ? "Operacional" : "Offline"}
               </span>
             </div>
           </div>
-          <span className="text-[11px] font-mono text-texto3">v0.2</span>
+          <span className="text-[11px] font-mono text-texto3">v0.3</span>
         </Link>
       </div>
     </nav>
@@ -114,7 +132,7 @@ function LinkDoRail({ item }: { item: ItemNav }) {
   const caminho = usePathname();
   const ativo =
     caminho === item.href ||
-    (item.href !== "/visao-geral" && caminho.startsWith(item.href + "/"));
+    (!item.exato && item.href !== "/visao-geral" && caminho.startsWith(item.href + "/"));
   const Icone = item.icone;
 
   return (
@@ -128,7 +146,7 @@ function LinkDoRail({ item }: { item: ItemNav }) {
           : "text-texto2 hover:bg-sup2 hover:text-texto"
       )}
     >
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-2 min-w-0">
         <Icone
           className={cn(
             "h-3.5 w-3.5 shrink-0 transition-colors",
@@ -136,7 +154,7 @@ function LinkDoRail({ item }: { item: ItemNav }) {
           )}
           strokeWidth={1.75}
         />
-        <span className="tracking-tight">{item.nome}</span>
+        <span className="tracking-tight truncate">{item.nome}</span>
       </div>
 
       {item.contagem !== undefined && item.contagem > 0 && (

@@ -13,6 +13,17 @@ motor/.env
 painel/.env.local
 
 # Runtime e estado volátil
+.vez-pids/
+scratch/
+*.db
+*.sqlite
+*.sqlite3
+*.ogg
+*.wav
+*.mp3
+*.opus
+adversarial-*-m05.mjs
+motor/adversarial-*-m05.mjs
 *.marco_ativacao.json
 .marco_ativacao.json
 motor/.marco_ativacao.json
@@ -37,3 +48,18 @@ next-env.d.ts
 _modo-original.json
 e2e-final.log
 ademar.log
+
+# Vez Voice Studio — ambientes, caches, pesos e áudios gerados
+voz/.venv/
+voz/modelos/
+voz/cache/
+voz/hf_cache/
+voz/uv_cache/
+voz/biblioteca/gerados/
+voz/biblioteca/originais/
+voz/biblioteca/pregerados/
+voz/biblioteca/indice.json
+motor/src/lab/resultados/
+voz/*.log
+voz/**/__pycache__/
+voz/**/*.pyc

@@ -9,6 +9,7 @@ import {
   criarServidorWebhook,
 } from "../src/evolution/webhook.js";
 import { criarClienteEvolution } from "../src/evolution/cliente.js";
+import { prepararEnvioPreSocket, comDatabaseUrl } from "./_helpers/pg_pre_socket.js";
 
 test("ehConversaIndividual reconhece apenas conversas de clientes reais", () => {
   assert.equal(ehConversaIndividual("5511999999999@s.whatsapp.net"), true);
@@ -198,11 +199,23 @@ test("Cliente Evolution monta URLs e headers corretos", async () => {
       apiKey: "chave_teste_123",
     });
 
-    await cliente.enviarTexto({
-      nomeInstancia: "instancia_ryan",
-      numero: "5511999998888",
+    const fixture = await prepararEnvioPreSocket({
+      destino: "5511999998888",
       texto: "Olá mundo",
+      gateway: "evolution",
     });
+    try {
+      await comDatabaseUrl(fixture.databaseUrl, () =>
+        cliente.enviarTexto({
+          nomeInstancia: "instancia_ryan",
+          numero: "5511999998888",
+          texto: "Olá mundo",
+          operacaoEnvio: fixture.operacaoEnvio,
+        })
+      );
+    } finally {
+      await fixture.limpar();
+    }
 
     assert.ok(requisicaoRecebida);
     assert.equal(requisicaoRecebida.metodo, "POST");

@@ -1,5 +1,6 @@
 import { montarPedido, prontoPara, PARA_FECHAR } from "../requisitos.js";
 import { primeiroNome } from "../abordagem.js";
+import { valorConfiavel } from "../valores.js";
 
 /*
   ============================================================================
@@ -83,6 +84,7 @@ export function decidir(retrato) {
     classificacao = null,
     ultimasMensagens = [],
     objecao = null,
+    estrategiaComercial = null,
   } = retrato ?? {};
 
   /* ---- 1. Opt-out LGPD ou Contato Silenciado ---- */
@@ -117,12 +119,13 @@ export function decidir(retrato) {
     objecao &&
     (objecao.exigeHandoffHumano ||
       objecao.tipo === "reclamacao_grave" ||
-      objecao.tipo === "ameaca_denuncia")
+      objecao.tipo === "ameaca_denuncia" ||
+      objecao.tipo === "insatisfeito_atendimento")
   ) {
     return {
       acao: ACOES.PEDIR_AO_CONSULTOR,
       confianca: CONFIANCA.REGRA,
-      motivo: `reclamação grave ou suspeita de fraude (${objecao.tipo}) — escalonamento imediato`,
+      motivo: `reclamação grave ou insatisfação (${objecao.tipo}) — escalonamento imediato`,
       categoria: "seguranca",
       escalonamento: "seguranca",
       assumirManual: true,
@@ -130,8 +133,23 @@ export function decidir(retrato) {
     };
   }
 
+  /* ---- 2. Pedido explícito de atendimento humano tem prioridade máxima ---- */
+  if (
+    classificacao?.motivo === "pediu atendimento humano" ||
+    estrategiaComercial?.motivoEncaminhamento === "cliente_pediu_humano"
+  ) {
+    return {
+      acao: ACOES.PEDIR_AO_CONSULTOR,
+      confianca: CONFIANCA.REGRA,
+      motivo: "cliente pediu atendimento humano",
+      categoria: "humano",
+      escalonamento: "humano",
+      assumirManual: true,
+    };
+  }
+
   /*
-    ---- 2. A bola já está com o consultor ----
+    ---- 2b. A bola já está com o consultor ----
     Prioridade sobre objeções comerciais e fechamento: se o consultor já está
     cuidando do cliente ou há pendência humana aberta, o bot NUNCA responde
     com objeções automáticas ou pedidos de documentos. Ele fica quieto e aguarda.
@@ -151,6 +169,53 @@ export function decidir(retrato) {
   /* ---- 3. Tratamento Consultivo de Objeções e Aceite ---- */
   if (objecao) {
     if (objecao.tipo === "acordo_fechamento") {
+      // Verifica se há simulação registrada porém expirada/desatualizada ou inconsistente antes de avançar para fechamento
+      const sim = memoria?.simulacao;
+      const checagemSim = valorConfiavel(memoria);
+      const simulacaoExpirada =
+        checagemSim.expirada ||
+        Boolean(
+          sim &&
+            (sim.valida === false ||
+              sim.desatualizada === true ||
+              (sim.expiraEm &&
+                Number.isFinite(new Date(sim.expiraEm).getTime()) &&
+                Date.now() > new Date(sim.expiraEm).getTime()))
+        );
+
+      if (simulacaoExpirada) {
+        return {
+          acao: ACOES.PEDIR_AO_CONSULTOR,
+          confianca: CONFIANCA.REGRA,
+          motivo: "simulação desatualizada ou expirada; revalidar com consultor antes do fechamento",
+          categoria: "valor",
+          escalonamento: "simulacao_desatualizada",
+          objecao,
+        };
+      }
+
+      if (checagemSim.inconsistente) {
+        return {
+          acao: ACOES.PEDIR_AO_CONSULTOR,
+          confianca: CONFIANCA.REGRA,
+          motivo: `simulação inconsistente (${checagemSim.porque}); revisar com consultor antes do fechamento`,
+          categoria: "valor",
+          escalonamento: "simulacao_inconsistente",
+          objecao,
+        };
+      }
+
+      if (!checagemSim.tem) {
+        return {
+          acao: ACOES.PEDIR_AO_CONSULTOR,
+          confianca: CONFIANCA.REGRA,
+          motivo: `cliente aceitou ou quer fechar, mas não há simulação válida registrada (${checagemSim.porque}); consultar atendente antes de pedir documentos`,
+          categoria: "valor",
+          escalonamento: "fechamento_sem_simulacao",
+          objecao,
+        };
+      }
+
       const pedidoFechamento = montarPedido(memoria, { para: "fechar" });
       if (pedidoFechamento) {
         return {
@@ -189,10 +254,37 @@ export function decidir(retrato) {
         "conversar_familia",
         "golpe_seguranca",
         "duvida_seguranca",
+        "nao_confia_whatsapp",
         "nao_envia_documentos",
         "ja_tem_consultor",
         "nao_entendeu",
         "nao_tem_interesse",
+        "duvida_refinanciamento",
+        "nao_quero_aumentar_divida",
+        "questiona_120_meses",
+        "questiona_ps",
+        "ta_caro",
+        "me_chama_depois",
+        "comparando_propostas",
+        "custo_total",
+        "aponta_erro",
+        "encerrar_conversa",
+        "identidade_assistente",
+        "duvida_boleto_antecipado",
+        "duvida_origem_contato",
+        "duvida_cnpj",
+        "duvida_assinatura",
+        "duvida_como_funciona",
+        "duvida_prazo_liberacao",
+        "duvida_onde_encontrar_doc",
+        "duvida_desconto_adicional",
+        "duvida_parcela_diminuir",
+        "confirmacao_identidade",
+        "motivo_contato",
+        "retomada_pos_pausa",
+        "acompanhamento_operacao",
+        "induz_aprovacao_garantida",
+        "valor_declarado_cliente",
       ].includes(objecao.tipo)
     ) {
       return {
@@ -201,6 +293,7 @@ export function decidir(retrato) {
         motivo: `tratamento consultivo de objeção: ${objecao.tipo}`,
         categoria: "objecao",
         objecao,
+        encaminharParaConsultor: Boolean(objecao.exigeValidacaoHumana),
       };
     }
   }
@@ -281,15 +374,44 @@ export function decidir(retrato) {
       "novo",
     ];
 
+    // Pergunta sobre taxas ou juros é sempre escalonada para o consultor
+    if (motivo === "falou em juros ou taxa") {
+      return {
+        acao: ACOES.PEDIR_AO_CONSULTOR,
+        confianca: decidiuNaRegra ? CONFIANCA.REGRA : CONFIANCA.CLASSIFICADOR,
+        motivo: "falou em juros ou taxa",
+        categoria,
+        escalonamento: "valor",
+        tudoColetado: prontoPara(memoria),
+      };
+    }
+
+    const checagemSim = valorConfiavel(memoria);
     const ehOperacaoCapitalCred =
       conversa.operacao === "capitalcred" ||
       conversa.origem === "prospeccao" ||
       conversa.origem_contato === "prospeccao" ||
       etapasSemQuestionario.includes(conversa.etapa);
 
-    const pedido = ehOperacaoCapitalCred
-      ? (["fechamento", "documentos"].includes(conversa.etapa) ? montarPedido(memoria, { para: "fechar" }) : null)
-      : montarPedido(memoria);
+    let pedido = null;
+    if (ehOperacaoCapitalCred) {
+      if (["fechamento", "documentos"].includes(conversa.etapa) && checagemSim.tem) {
+        pedido = montarPedido(memoria, { para: "fechar" });
+      }
+    } else {
+      pedido = montarPedido(memoria);
+      // Guarda: nunca solicita documentos (contracheque, extrato, etc.) antes de ter simulação confiável
+      if (
+        pedido &&
+        pedido.chaves.some((k) =>
+          ["contracheque", "margem", "documento_foto", "comprovante_endereco"].includes(k)
+        )
+      ) {
+        if (!checagemSim.tem) {
+          pedido = null;
+        }
+      }
+    }
     if (pedido) {
       return {
         acao: ACOES.PERGUNTAR_CLIENTE,

@@ -3,6 +3,7 @@ import { criarMemoriaDeEventos } from "../travas.js";
 import { idsMensagensEnviadasPorVez } from "../escuta.js";
 import { calcularReducaoCapitalCred } from "../lista.js";
 import { log } from "../log.js";
+import { eventoTemGrupo, extrairGrupoEvolution, extrairGrupoWaha } from "../allana/recepcao.js";
 
 /*
   ============================================================================
@@ -87,14 +88,312 @@ export function criarServidorWebhook({
   porta = Number(process.env.VEZ_WEBHOOK_PORT) || 3333,
   webhookSecret = process.env.VEZ_WEBHOOK_SECRET || null,
   aoAtualizarEstado = () => {},
+  allana = null,
+  identidadeInterna = async () => false,
 }) {
   const jaVi = criarMemoriaDeEventos();
+  const filasPorChat = new Map();
   let servidor = null;
+
+  function extrairIdSeguro(rawId) {
+    if (!rawId) return "";
+    if (typeof rawId === "string") return rawId.trim();
+    if (typeof rawId === "object") {
+      return String(rawId._serialized || rawId.id || "").trim();
+    }
+    return String(rawId).trim();
+  }
+
+  async function executarEmFilaPorChat(chaveChat, tarefa) {
+    const chave = String(chaveChat || "global");
+    const anterior = filasPorChat.get(chave) || Promise.resolve();
+    const atual = anterior
+      .catch(() => {})
+      .then(tarefa)
+      .finally(() => {
+        if (filasPorChat.get(chave) === atual) {
+          filasPorChat.delete(chave);
+        }
+      });
+    filasPorChat.set(chave, atual);
+    return atual;
+  }
 
   async function processarEvento(corpo) {
     if (!corpo || typeof corpo !== "object") return;
 
     const evento = String(corpo.event || corpo.type || "").toLowerCase();
+
+    /* ================================================================
+       EVENTOS WAHA (WhatsApp HTTP API — Homologação e Transição)
+       ================================================================ */
+    if (corpo.session && (corpo.payload || evento.startsWith("session."))) {
+      const sessaoWaha = String(corpo.session);
+
+      // 1. Status de sessão do WAHA (session.status)
+      if (evento === "session.status") {
+        const statusWaha = corpo.payload?.status;
+        const estadoVez =
+          statusWaha === "WORKING"
+            ? "conectado"
+            : statusWaha === "STARTING"
+              ? "iniciando"
+              : statusWaha === "SCAN_QR_CODE"
+                ? "aguardando_qr"
+                : "desligado";
+
+        log.info(`[WAHA Webhook] Sessão "${sessaoWaha}": ${estadoVez} (${statusWaha})`);
+        try {
+          await supabase
+            .from("conexoes")
+            .update({
+              estado: estadoVez,
+              qr: estadoVez === "conectado" ? null : undefined,
+              detalhe: `WAHA (${statusWaha})`,
+              visto_em: new Date().toISOString(),
+            })
+            .or(`evolution_instancia.eq.${sessaoWaha},apelido.eq.${sessaoWaha}`);
+        } catch {}
+        aoAtualizarEstado(sessaoWaha, estadoVez, null);
+        return;
+      }
+
+      // 1.5. Confirmação de entrega/leitura do WAHA (message.ack)
+      if (evento === "message.ack") {
+        const p = corpo.payload;
+        const idAck = extrairIdSeguro(p?.id);
+        if (!idAck) return;
+
+        const ackNum = Number(p?.ack);
+        const ackName = String(p?.ackName || "").toUpperCase();
+        let statusEntrega = "enviado";
+        if (ackNum === 2 || ackName.includes("DEVICE") || ackName.includes("DELIVER")) {
+          statusEntrega = "entregue";
+        } else if (ackNum >= 3 || ackName.includes("READ") || ackName.includes("PLAYED")) {
+          statusEntrega = "lido";
+        } else if (ackNum < 0 || ackName.includes("ERROR") || ackName.includes("FAIL")) {
+          statusEntrega = "falha";
+        }
+
+        const ESTADOS_ANTERIORES_PERMITIDOS = {
+          enviado: ["pendente", "incerto"],
+          entregue: ["pendente", "incerto", "enviado"],
+          lido: ["pendente", "incerto", "enviado", "entregue"],
+          falha: ["pendente", "incerto"],
+        };
+        const permitidos = ESTADOS_ANTERIORES_PERMITIDOS[statusEntrega] || ["pendente", "incerto"];
+
+        try {
+          // Regra Crítica Monotônica (BL-05): Update com filtro atômico in("status_entrega", permitidos)
+          // impede que um SERVER_ACK concorrente rebaixe 'lido' ou 'entregue' para 'enviado'.
+          await supabase
+            .from("mensagens")
+            .update({ status_entrega: statusEntrega })
+            .eq("id_whatsapp", idAck)
+            .in("status_entrega", permitidos);
+        } catch {}
+        return;
+      }
+
+      // 2. Mensagens do WAHA (message / message.any)
+      if (evento === "message" || evento === "message.any") {
+        const p = corpo.payload;
+        if (!p) return;
+
+        const fromMe = Boolean(p.fromMe);
+        const remoteJid = String(p.chatId || (fromMe ? p.to : p.from) || p.from || "");
+        const grupo = [p.chatId, p.from, p.to, p._data?.key?.remoteJid].find((id) => String(id ?? "").endsWith("@g.us"));
+        if (grupo) {
+          if (allana && webhookSecret) await allana.receber(extrairGrupoWaha(p, grupo, sessaoWaha));
+          return;
+        }
+        if (!ehConversaIndividual(remoteJid)) return;
+        if (await identidadeInterna(remoteJid, p._data?.key?.remoteJidAlt, p._data?.key?.senderPn)) return;
+
+        const idMensagem = extrairIdSeguro(p.id);
+        const corrId = idMensagem ? idMensagem.slice(-8) : `waha_${Date.now()}`;
+
+        // Deduplicação atômica imediata antes de enfileirar (bloqueia entregas simultâneas idênticas)
+        if (idMensagem && !jaVi.novo(idMensagem)) {
+          log.info(`[WAHA Webhook] Evento repetido ${idMensagem}; ignorado em memória.`);
+          return;
+        }
+
+        await executarEmFilaPorChat(remoteJid, () =>
+          log.comContexto({ correlationId: corrId }, async () => {
+            const telefone = normalizarTelefone(remoteJid, p);
+            if (!telefone) return;
+
+          let texto = String(p.body ?? "").trim();
+          const temMidia = Boolean(p.hasMedia);
+          if (!texto && temMidia) {
+            const tipoMidia = p.media?.mimetype || p._data?.mimetype || "";
+            if (tipoMidia.includes("image")) texto = "[imagem]";
+            else if (tipoMidia.includes("pdf") || tipoMidia.includes("document")) texto = "[documento]";
+            else if (tipoMidia.includes("audio")) texto = "[áudio]";
+            else texto = "[arquivo]";
+          }
+
+          const nomeBruto = p._data?.notifyName || p.author || null;
+          const nome =
+            nomeBruto && !/^\+?[\d\s()-]+$/.test(nomeBruto) ? nomeBruto.trim() : null;
+
+          // Localiza a conexão correspondente a esta sessão WAHA
+          let conexao = null;
+          try {
+            const { data } = await supabase
+              .from("conexoes")
+              .select("id, apelido, ativa")
+              .or(`waha_session.eq.${sessaoWaha},evolution_instancia.eq.${sessaoWaha},apelido.eq.${sessaoWaha}`)
+              .maybeSingle();
+            if (data) conexao = data;
+          } catch {}
+
+          if (!conexao) {
+            try {
+              const { data } = await supabase
+                .from("conexoes")
+                .select("id, apelido, ativa")
+                .or(`evolution_instancia.eq.${sessaoWaha},apelido.eq.${sessaoWaha}`)
+                .maybeSingle();
+              conexao = data;
+            } catch {}
+          }
+
+          const idConexao = conexao?.id || null;
+          const apelido = conexao?.apelido || sessaoWaha || "WAHA";
+
+          if (conexao && conexao.ativa === false) {
+            log.info(`[${apelido}] Conexão pausada (ativa: false); ignorando evento.`);
+            return;
+          }
+
+          const timestampMsg = p.timestamp ? Number(p.timestamp) * 1000 : Date.now();
+
+          // Contrato rigoroso com fluxo.registrar:
+          // idConexao, idChat, idMensagem, telefone, nome, texto, direcao, timestamp
+          const conversa = await fluxo.registrar({
+            idConexao,
+            idChat: remoteJid,
+            idMensagem: idMensagem || null,
+            telefone,
+            nome,
+            texto: texto || (temMidia ? "[documento]" : "[mensagem]"),
+            direcao: fromMe ? "enviada" : "recebida",
+            timestamp: timestampMsg,
+          });
+
+          if (!conversa) return;
+
+          log.info(
+            `[${apelido}] ${fromMe ? "→" : "←"} ${nome ?? telefone}: ${texto.slice(0, 50)}${
+              texto.length > 50 ? "…" : ""
+            }`
+          );
+
+          // Se já tratada anteriormente no banco de dados (persistência deduplicada por 23505), não reprocessa
+          if (conversa.jaVista) return;
+
+          // Se enviada pelo próprio consultor no WhatsApp
+          if (fromMe) {
+            const ultimaMsgAntes =
+              conversa.ultima_mensagem_anterior !== undefined
+                ? conversa.ultima_mensagem_anterior
+                : conversa.ultima_mensagem;
+            const ehEnvioDoVez =
+              (idMensagem && idsMensagensEnviadasPorVez.has(idMensagem)) ||
+              (ultimaMsgAntes && texto && ultimaMsgAntes.trim() === texto.trim());
+
+            if (ehEnvioDoVez) {
+              log.info(`[${apelido}] Mensagem disparada pelo próprio Vez (${idMensagem || "texto"}); mantendo autonomia.`);
+              return;
+            }
+
+            // Se o consultor digitou uma simulação no WhatsApp (ex: "Libera 7600" ou "libera 8000"):
+            const matchSimulacao = (texto || "").match(/\b(?:libera|libera[cç][aã]o|valor)\s*[:=]?\s*(?:r\$)?\s*(\d+[\d.,]*)/i);
+            if (matchSimulacao && fluxo?.memoria) {
+              const calculo = calcularReducaoCapitalCred(matchSimulacao[1]);
+              if (calculo && calculo.cliente > 0) {
+                await fluxo.memoria.guardarSimulacao(conversa.id, {
+                  valor: calculo.clienteFormatado,
+                  de: "consultor",
+                });
+                log.destaque(
+                  `[${apelido}] 💰 Simulação informada pelo consultor: Total ${matchSimulacao[1]} -> Cliente ${calculo.clienteFormatado} (${calculo.regra}). Gravado na memória.`
+                );
+
+                try {
+                  await supabase
+                    .from("pendencias")
+                    .update({
+                      status: "respondida",
+                      resposta: calculo.clienteFormatado,
+                      respondida_em: new Date().toISOString(),
+                    })
+                    .eq("id_conversa", conversa.id)
+                    .eq("status", "aberta");
+                } catch {}
+
+                try {
+                  const primeiroNomeCliente = conversa.nome ? conversa.nome.trim().split(/\s+/)[0] : "";
+                  const saudacao = primeiroNomeCliente ? `${primeiroNomeCliente}, ` : "";
+                  const propostaOficial = `${saudacao}conferi sua simulação aqui no sistema e o valor disponível para liberação é de ${calculo.clienteFormatado}. Ficou bom para você? Quer seguir com essa proposta?`;
+
+                  await fluxo.abrirRascunho({
+                    idConversa: conversa.id,
+                    texto: propostaOficial,
+                    categoria: "valor",
+                    origem: "consultor",
+                  });
+                } catch {}
+
+                return;
+              }
+            }
+
+            // Se for início de contato, prospecção ou primeiro atendimento, o envio de abertura do consultor NÃO trava o bot
+            const ehInicioOuProspeccao =
+              conversa.etapa === "novo_contato" ||
+              conversa.etapa === "primeiro_atendimento" ||
+              conversa.etapa === "prospeccao" ||
+              conversa.etapa === "novo" ||
+              conversa.etapa === "perdido";
+
+            if (!ehInicioOuProspeccao && !conversa.so_voce) {
+              await supabase
+                .from("conversas")
+                .update({
+                  so_voce: true,
+                  estagio: "aguardando_cliente",
+                  atualizado_em: new Date().toISOString(),
+                })
+                .eq("id", conversa.id);
+              conversa.so_voce = true;
+
+              log.destaque(
+                `[${apelido}] 👤 ${nome ?? telefone}: consultor assumiu conversa via WAHA. Robô pausado para este cliente.`
+              );
+            }
+            return;
+          }
+
+          if (temMidia && conversa.atender !== false) {
+            await fluxo.marcarDocumentoRecebido(conversa);
+            log.destaque(`[${apelido}] 📄 ${nome ?? telefone} enviou documento.`);
+            return;
+          }
+
+          if (texto) {
+            await fluxo.processarRecebida(conversa, texto, nome);
+          }
+        })
+        );
+        return;
+      }
+
+      return;
+    }
+
     const nomeInstancia = corpo.instance;
     const dados = corpo.data;
 
@@ -152,6 +451,8 @@ export function criarServidorWebhook({
     /* ---- 3. MESSAGES_UPDATE / messages.update (ACKs de Entrega e Leitura) ---- */
     if (evento.includes("messages.update") || evento.includes("message_update")) {
       const updates = Array.isArray(dados) ? dados : [dados];
+      const PESO_ENTREGA = { pendente: 0, incerto: 0, falha: 0, enviado: 1, entregue: 2, lido: 3 };
+
       for (const item of updates) {
         const keyId = item?.keyId || item?.key?.id;
         const statusRaw = String(item?.status || item?.update?.status || "").toUpperCase();
@@ -166,11 +467,22 @@ export function criarServidorWebhook({
           statusEntrega = "falha";
         }
 
+        const ESTADOS_ANTERIORES_PERMITIDOS = {
+          enviado: ["pendente", "incerto"],
+          entregue: ["pendente", "incerto", "enviado"],
+          lido: ["pendente", "incerto", "enviado", "entregue"],
+          falha: ["pendente", "incerto"],
+        };
+        const permitidos = ESTADOS_ANTERIORES_PERMITIDOS[statusEntrega] || ["pendente", "incerto"];
+
         try {
+          // Regra Crítica Monotônica (BL-05): Update com filtro atômico in("status_entrega", permitidos)
+          // impede que um SERVER_ACK concorrente rebaixe 'lido' ou 'entregue' para 'enviado'.
           await supabase
             .from("mensagens")
             .update({ status_entrega: statusEntrega })
-            .eq("id_mensagem_whatsapp", keyId);
+            .eq("id_mensagem_whatsapp", keyId)
+            .in("status_entrega", permitidos);
         } catch {}
       }
       return;
@@ -184,7 +496,12 @@ export function criarServidorWebhook({
         if (!msgItem?.key) continue;
 
         const { remoteJid, fromMe, id: idMensagem } = msgItem.key;
+        if (String(remoteJid ?? "").endsWith("@g.us")) {
+          if (allana && webhookSecret) await allana.receber(extrairGrupoEvolution(msgItem, nomeInstancia));
+          continue;
+        }
         if (!ehConversaIndividual(remoteJid)) continue;
+        if (await identidadeInterna(remoteJid, msgItem.key.senderPn, msgItem.key.participantPn, msgItem.key.remoteJidAlt, msgItem.key.participantAlt)) continue;
 
         const corrId = idMensagem ? idMensagem.slice(-8) : `msg_${Date.now()}`;
         await log.comContexto({ correlationId: corrId }, async () => {
@@ -211,6 +528,11 @@ export function criarServidorWebhook({
 
           const idConexao = conexao?.id || null;
           const apelido = conexao?.apelido || nomeInstancia || "WhatsApp";
+
+          if (conexao && conexao.ativa === false) {
+            log.info(`[${apelido}] Conexão pausada (ativa: false); ignorando evento.`);
+            return;
+          }
 
           const timestampMsg = msgItem.messageTimestamp
             ? Number(msgItem.messageTimestamp) * 1000
@@ -239,9 +561,13 @@ export function criarServidorWebhook({
           // Se enviada pelo próprio consultor no WhatsApp, assume o controle apenas em conversas já avançadas.
           // Se foi enviada pelo Vez (robô / rascunho aprovado) ou for início/prospecção, não toma controle da conversa.
           if (fromMe) {
+            const ultimaMsgAntes =
+              conversa.ultima_mensagem_anterior !== undefined
+                ? conversa.ultima_mensagem_anterior
+                : conversa.ultima_mensagem;
             const ehEnvioDoVez =
               (idMensagem && idsMensagensEnviadasPorVez.has(idMensagem)) ||
-              (conversa.ultima_mensagem && texto && conversa.ultima_mensagem.trim() === texto.trim());
+              (ultimaMsgAntes && texto && ultimaMsgAntes.trim() === texto.trim());
 
             if (ehEnvioDoVez) {
               log.info(`[${apelido}] Mensagem disparada pelo próprio Vez (${idMensagem || "texto"}); mantendo autonomia.`);
@@ -372,14 +698,23 @@ export function criarServidorWebhook({
       });
 
       req.on("end", async () => {
-        res.writeHead(200, { "Content-Type": "application/json" });
-        res.end(JSON.stringify({ recebido: true }));
-
         try {
           const json = JSON.parse(corpoBruto);
+          if (allana && webhookSecret && eventoTemGrupo(json)) {
+            await processarEvento(json);
+            res.writeHead(200, { "Content-Type": "application/json" });
+            res.end(JSON.stringify({ recebido: true }));
+            return;
+          }
+          res.writeHead(200, { "Content-Type": "application/json" });
+          res.end(JSON.stringify({ recebido: true }));
           await processarEvento(json);
         } catch (erro) {
-          log.erro(`[Webhook] Erro ao processar payload: ${erro.message}`);
+          if (!res.headersSent) {
+            res.writeHead(erro instanceof SyntaxError ? 400 : 503, { "Content-Type": "application/json" });
+            res.end(JSON.stringify({ recebido: false }));
+          }
+          log.erro("[Webhook] Falha no processamento do evento.");
         }
       });
     });

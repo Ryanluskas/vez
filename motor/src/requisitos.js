@@ -109,9 +109,11 @@ export const MAXIMO_POR_MENSAGEM = 1;
 function jaTem(memoria, chave) {
   if (!memoria) return false;
 
-  // Campos que moram em coluna própria.
-  if (chave === "convenio") return !!memoria.convenio;
-  if (chave === "banco") return !!memoria.banco;
+  // Campos que moram em coluna própria ou podem já vir preenchidos na simulação/coleta.
+  if (chave === "convenio") return Boolean(memoria.convenio || memoria.coletado?.convenio);
+  if (chave === "banco") {
+    return Boolean(memoria.banco || memoria.simulacao?.banco || memoria.coletado?.banco);
+  }
 
   return memoria.coletado?.[chave]?.confirmado === true;
 }

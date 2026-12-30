@@ -9,7 +9,7 @@ import { planejarConsultas, consultasEmTexto } from "./agente/planejar.js";
 import { EVENTOS, observadorMudo } from "./observar.js";
 import { criarTravas } from "./travas.js";
 import { criarLista, comoNumero, comoDinheiro, calcularReducaoCapitalCred } from "./lista.js";
-import { numerosDeRisco } from "./numeros.js";
+import { numerosDeRisco, extrairCamposFinanceirosEstruturados } from "./numeros.js";
 import * as respostas from "./respostas.js";
 import {
   resolver,
@@ -18,13 +18,34 @@ import {
   oQueJaSei,
   interpretarMensagemCurtaContextual,
 } from "./referencias.js";
-import { comoChamarAFonte, jaFoiDito } from "./valores.js";
-import { ehAbordagem, aceitouAAbordagem, primeiroNome } from "./abordagem.js";
+import { comoChamarAFonte, jaFoiDito, valorConfiavel } from "./valores.js";
+import { ehAbordagem, ehQuebraGeloIdentidade, aceitouAAbordagem, primeiroNome } from "./abordagem.js";
+import { estaPausado } from "./operacao/pausa_emergencia.js";
+import { respostaBreve } from "./conversacional/atendimento_breve.js";
 import { exemplosComBase } from "./estilo.js";
-import { identificarObjecao } from "./comercial/objecoes.js";
+import {
+  identificarObjecao,
+  criarObjetoAcordoFechamento,
+  TIPOS_OBJECAO,
+  PADROES_OBJECAO,
+} from "./comercial/objecoes.js";
 import { diagnosticarNecessidade } from "./comercial/spin.js";
 import { classificarTemperaturaLead } from "./comercial/qualificador.js";
 import { obterManualCapitalCred } from "./comercial/playbook.js";
+import { proximasFalasEtapa1 } from "./comercial/roteiro_capitalcred.js";
+import {
+  analisarContextoComercial,
+  escolherEstrategiaComercial,
+} from "./comercial/estrategia.js";
+import { avaliarDecisaoComercial } from "./comercial/decisao_comercial.js";
+import { analisarEstadoConversacional, corrigirErrosDigitacao } from "./conversacional/inteligencia.js";
+import {
+  criarChecklistDinamica,
+  avaliarDocumentoRecebido,
+  obterTutorialDocumento,
+  documentosPendentes,
+  STATUS_DOCUMENTO,
+} from "./dossie/checklist_inteligente.js";
 import { gerarCodigoOperacao } from "./dossie/identificador.js";
 import { verificarBloqueioPiloto } from "./piloto.js";
 import { buscarContextoCampanha } from "./integracoes/botzapzap.js";
@@ -32,13 +53,14 @@ import { validarLimiteTemporalMensagem } from "./marco_ativacao.js";
 import { log } from "./log.js";
 
 /* Quantas mensagens vao no contexto que a IA le e que aparece no painel. */
-const TAMANHO_DO_CONTEXTO = 4;
+const TAMANHO_DO_CONTEXTO = Number(process.env.VEZ_TAMANHO_DO_CONTEXTO) || 6;
 
 /* Quantos exemplos do "Meu jeito" entram no prompt. Mais que isso, o modelo
    pequeno perde o fio e comeca a copiar o exemplo em vez de imitar o tom. */
 const EXEMPLOS_NO_PROMPT = 3;
 
-export function criarFluxo(supabase, userId, { observador = observadorMudo() } = {}) {
+export function criarFluxo(supabase, userId, { observador = observadorMudo(), autorizarAtendimento = null, redacaoPermitida = null } = {}) {
+  const originalDe = (idConversa, texto) => redacaoPermitida?.originalDe(idConversa, texto) ?? texto;
   const memoria = criarMemoria(supabase, userId);
 
   /* A planilha que o consultor subiu — a única fonte de valor que existe. */
@@ -53,12 +75,26 @@ export function criarFluxo(supabase, userId, { observador = observadorMudo() } =
   const travas = criarTravas();
 
   /* O bot mandou a lista de documentos: a bola passa pro cliente. */
-  async function marcarEsperandoDocumentos(idConversa) {
+  async function marcarEsperandoDocumentos(idConversa, conversaObj = null) {
     await supabase
       .from("conversas")
       .update({ etapa: "aguardando_documentos", followups_enviados: 0 })
       .eq("id", idConversa)
-      .in("etapa", ["novo", "conversando"]);
+      .in("etapa", [
+        "novo",
+        "novo_contato",
+        "primeiro_atendimento",
+        "em_qualificacao",
+        "qualificado",
+        "conversando",
+        "simulacao",
+        "simulacao_apresentada",
+        "proposta_enviada",
+        "em_negociacao",
+      ]);
+    if (conversaObj) {
+      conversaObj.etapa = "aguardando_documentos";
+    }
   }
 
   /* ------------------------------------------------------------------
@@ -80,7 +116,7 @@ export function criarFluxo(supabase, userId, { observador = observadorMudo() } =
   }) {
     let query = supabase
       .from("conversas")
-      .select("id, nome, estagio, atender, etapa, seguir, id_chat, escalonamentos, so_voce, opt_out, qualificacao")
+      .select("id, telefone, nome, estagio, atender, etapa, seguir, id_chat, escalonamentos, so_voce, opt_out, qualificacao, ultima_mensagem")
       .eq("telefone", telefone);
 
     if (idConexao && typeof query.eq === "function") {
@@ -116,13 +152,15 @@ export function criarFluxo(supabase, userId, { observador = observadorMudo() } =
           ultima_direcao: direcao ?? null,
           atualizado_em: new Date().toISOString(),
         })
-        .select("id, nome, estagio, atender, etapa, seguir, escalonamentos, so_voce, opt_out, qualificacao")
+        .select("id, telefone, nome, estagio, atender, etapa, seguir, escalonamentos, so_voce, opt_out, qualificacao")
         .single();
 
       if (error) throw new Error(`criar conversa: ${error.message}`);
       log.info(`Cliente novo: ${nome ?? telefone}`);
       return nova;
     }
+
+    const ultimaMensagemAnterior = existente.ultima_mensagem ?? null;
 
     const { error } = await supabase
       .from("conversas")
@@ -139,6 +177,7 @@ export function criarFluxo(supabase, userId, { observador = observadorMudo() } =
       .eq("id", existente.id);
 
     if (error) throw new Error(`atualizar conversa: ${error.message}`);
+    existente.ultima_mensagem_anterior = ultimaMensagemAnterior;
     return existente;
   }
 
@@ -154,13 +193,13 @@ export function criarFluxo(supabase, userId, { observador = observadorMudo() } =
   ------------------------------------------------------------------ */
 
   /* Ultimas mensagens da conversa, em texto corrido, mais velha primeiro. */
-  async function contextoDaConversa(idConversa) {
+  async function contextoDaConversa(idConversa, tamanho = TAMANHO_DO_CONTEXTO) {
     const { data } = await supabase
       .from("mensagens")
       .select("direcao, texto")
       .eq("id_conversa", idConversa)
       .order("criado_em", { ascending: false })
-      .limit(TAMANHO_DO_CONTEXTO);
+      .limit(tamanho);
 
     if (!data?.length) return null;
 
@@ -465,13 +504,24 @@ export function criarFluxo(supabase, userId, { observador = observadorMudo() } =
       `falta ${pedido.chaves.join(", ")}`
     );
 
+    const CHAVES_DOCUMENTO_REAL = new Set([
+      "contracheque",
+      "extrato_margem",
+      "documento_foto",
+      "comprovante_endereco",
+      "dados_bancarios",
+    ]);
+    const pedeDocumentoReal = (pedido.chaves ?? []).some((c) => CHAVES_DOCUMENTO_REAL.has(c));
+
     const sozinho = await abrirRascunho({
       idConversa: conversa.id,
       texto: mensagem,
-      categoria: "documentos",
+      categoria: pedeDocumentoReal ? "documentos" : "informacao",
     });
 
-    await marcarEsperandoDocumentos(conversa.id);
+    if (pedeDocumentoReal) {
+      await marcarEsperandoDocumentos(conversa.id, conversa);
+    }
 
     log.destaque(
       `→ ${sozinho ? "PEDINDO AO CLIENTE" : "rascunho de pedido"}  ` +
@@ -563,7 +613,7 @@ export function criarFluxo(supabase, userId, { observador = observadorMudo() } =
     */
     const porta = validarAntesDeEnviar(texto, {
       permitirNumeros: true,
-      fontesPermitidas: [dados.texto, pergunta, manual],
+      fontesPermitidas: [dados.texto],
       exemplos,
       manual,
       memoria: lembrado,
@@ -636,7 +686,7 @@ export function criarFluxo(supabase, userId, { observador = observadorMudo() } =
       .limit(10);
 
     const jaAvisei = (anteriores ?? []).filter((r) =>
-      respostas.ehAvisoDeQueVaiVerificar(r.texto_sugerido)
+      respostas.ehAvisoDeQueVaiVerificar(originalDe(conversa.id, r.texto_sugerido))
     ).length;
 
     const texto = respostas.conferido(
@@ -648,10 +698,11 @@ export function criarFluxo(supabase, userId, { observador = observadorMudo() } =
       return false;
     }
 
+    const redacao = await redacaoPermitida?.redigir({ plano: { finalidade: "verificacao" }, textoOriginal: texto });
     const { error } = await supabase.from("rascunhos").insert({
       user_id: userId,
       id_conversa: conversa.id,
-      texto_sugerido: texto,
+      texto_sugerido: redacao?.texto ?? texto,
       categoria: "saudacao",
       status: "aprovado",
       // Não é exemplo do jeito dele de falar: é texto meu, fixo.
@@ -663,6 +714,7 @@ export function criarFluxo(supabase, userId, { observador = observadorMudo() } =
       log.erro(`Não consegui avisar o cliente: ${error.message}`);
       return false;
     }
+    if (redacao) redacaoPermitida.registrar(conversa.id, texto, redacao);
 
     observador.registrar(EVENTOS.ENVIADA, {
       idConversa: conversa.id,
@@ -824,8 +876,9 @@ export function criarFluxo(supabase, userId, { observador = observadorMudo() } =
           nomeCliente,
           lembrado,
           pergunta,
-          motivo:
-            referencia.alvo === "valor_ja_dito"
+          motivo: referencia.expirada
+            ? "simulação expirada; cliente perguntou se ainda vale e precisa de atualização do consultor"
+            : referencia.alvo === "valor_ja_dito"
               ? "ele diz que eu já passei o valor e eu não tenho o número"
               : "ele cobrou o valor da simulação e eu não tenho o número",
           categoria: "valor",
@@ -996,6 +1049,23 @@ export function criarFluxo(supabase, userId, { observador = observadorMudo() } =
 
     /* ---- Ele diz que já mandou documento ---- */
     if (referencia.alvo === "documento_enviado") {
+      const confSim = valorConfiavel(lembrado);
+      if (!confSim.tem) {
+        log.info(
+          `[Documentos] Cliente informou envio de documento, mas simulação não é confiável (${confSim.porque}). Encaminhando para consultor.`
+        );
+        await mandarProConsultor({
+          ciclo,
+          conversa,
+          nomeCliente: nome,
+          lembrado,
+          pergunta: `Cliente informou envio de documento ("${texto}"), mas não há simulação vigente registrada no sistema.`,
+          motivo: "documento_sem_simulacao_vigente",
+          categoria: "documentos",
+        });
+        return true;
+      }
+
       if (!referencia.tenho) {
         const amarra = respostas.conferido(comoResponderSemTer(referencia));
         if (!amarra) return false;
@@ -1008,12 +1078,12 @@ export function criarFluxo(supabase, userId, { observador = observadorMudo() } =
         return true;
       }
 
-      const texto = respostas.conferido(
+      const textoDoc = respostas.conferido(
         respostas.documentoRecebido(nome, queFalta(lembrado, { para: "fechar" }))
       );
-      if (!texto) return false;
+      if (!textoDoc) return false;
 
-      await abrirRascunho({ idConversa: conversa.id, texto, categoria: "documentos" });
+      await abrirRascunho({ idConversa: conversa.id, texto: textoDoc, categoria: "documentos" });
       return true;
     }
 
@@ -1050,6 +1120,7 @@ export function criarFluxo(supabase, userId, { observador = observadorMudo() } =
     idPendencia = null,
     origem = "bot",
     confianca = 1,
+    planoRedacao = null,
   }) {
     /*
       Três procedências, três regras — e a diferença entre elas é quem já
@@ -1066,6 +1137,46 @@ export function criarFluxo(supabase, userId, { observador = observadorMudo() } =
 
         'bot'        depende do modo e da categoria.
     */
+    // Deduplicação estrita de rascunhos para a mesma conversa
+    let queryRascunhos = supabase
+      .from("rascunhos")
+      .select("id, texto_sugerido")
+      .eq("id_conversa", idConversa);
+    if (typeof queryRascunhos?.in === "function") {
+      queryRascunhos = queryRascunhos.in("status", ["pendente", "aprovado"]);
+    }
+    const { data: rascunhosNaFila } = await queryRascunhos;
+
+    if (rascunhosNaFila?.some((r) => originalDe(idConversa, r.texto_sugerido)?.trim() === texto.trim())) {
+      log.info(`[Rascunho] Texto idêntico já enfileirado para conversa ${idConversa}; suprimindo duplicata.`);
+      return false;
+    }
+
+    // Deduplicação contra a última mensagem enviada nesta conversa
+    let ultimasEnviadas = null;
+    try {
+      let qUltimas = supabase
+        .from("mensagens")
+        .select("texto")
+        .eq("id_conversa", idConversa);
+      if (typeof qUltimas?.eq === "function") {
+        qUltimas = qUltimas.eq("direcao", "enviada");
+      }
+      if (typeof qUltimas?.order === "function") {
+        qUltimas = qUltimas.order("criado_em", { ascending: false });
+      }
+      if (typeof qUltimas?.limit === "function") {
+        qUltimas = qUltimas.limit(1);
+      }
+      const res = await qUltimas;
+      ultimasEnviadas = res?.data;
+    } catch {}
+
+    if (ultimasEnviadas?.[0]?.texto && originalDe(idConversa, ultimasEnviadas[0].texto).trim() === texto.trim()) {
+      log.info(`[Rascunho] Texto idêntico acabou de ser enviado para conversa ${idConversa}; suprimindo repetição.`);
+      return false;
+    }
+
     const automatico =
       origem === "consultor"
         ? true
@@ -1073,10 +1184,17 @@ export function criarFluxo(supabase, userId, { observador = observadorMudo() } =
           ? false
           : await podeSairSozinho(categoria, confianca);
 
+    const redacao = automatico && origem === "bot" && planoRedacao
+      ? await redacaoPermitida?.redigir({ plano: planoRedacao, textoOriginal: texto })
+      : null;
+    const textoFinal = redacao?.texto ?? texto;
+    if (textoFinal !== texto && (ultimasEnviadas?.[0]?.texto?.trim() === textoFinal.trim() ||
+        rascunhosNaFila?.some((r) => r.texto_sugerido?.trim() === textoFinal.trim()))) return false;
+
     const { error } = await supabase.from("rascunhos").insert({
       user_id: userId,
       id_conversa: idConversa,
-      texto_sugerido: texto,
+      texto_sugerido: textoFinal,
       categoria,
       id_pendencia: idPendencia,
       // Aprovado de saida: a escuta pega e envia no proximo ciclo.
@@ -1089,6 +1207,7 @@ export function criarFluxo(supabase, userId, { observador = observadorMudo() } =
     });
 
     if (error) throw new Error(`abrir rascunho: ${error.message}`);
+    if (redacao) redacaoPermitida.registrar(idConversa, texto, redacao);
     await mudarEstagio(idConversa, "rascunho_pronto");
     return automatico;
   }
@@ -1114,6 +1233,8 @@ export function criarFluxo(supabase, userId, { observador = observadorMudo() } =
     travas,
     observador,
     lista,
+    analisarContextoComercial,
+    escolherEstrategiaComercial,
 
     /* Grava a mensagem crua. Vale pros dois lados da conversa. */
     async registrar({ idConexao, idChat, idMensagem, telefone, nome, texto, direcao, timestamp }) {
@@ -1209,7 +1330,127 @@ export function criarFluxo(supabase, userId, { observador = observadorMudo() } =
       classificar, e o que importa aqui e avisar o consultor de que a bola
       voltou pra ele.
     */
-    async marcarDocumentoRecebido(conversa) {
+    async marcarDocumentoRecebido(conversa, metadados = {}) {
+      if (verificarBloqueioPiloto(conversa?.telefone, "recebimento de documento").bloqueado) {
+        return;
+      }
+
+      const temMetadadosInteligentes =
+        metadados &&
+        typeof metadados === "object" &&
+        (metadados.chave ||
+          metadados.contemPrintTelaInicial === true ||
+          metadados.correspondeAoSolicitado === false ||
+          metadados.legivel === false ||
+          metadados.validarChecklist === true);
+
+      if (temMetadadosInteligentes && !conversa.opt_out && conversa.so_voce !== true) {
+        const lembradoDoc = await memoria.garantir(conversa.id);
+        const chaveDoc = metadados.chave || "extrato_margem";
+        const avaliacaoDoc = avaliarDocumentoRecebido({
+          chave: chaveDoc,
+          convenio: lembradoDoc?.convenio || "padrao",
+          nomeCliente: lembradoDoc?.nome ?? conversa.nome,
+          legivel: metadados.legivel !== false,
+          correspondeAoSolicitado: metadados.correspondeAoSolicitado !== false,
+          contemPrintTelaInicial: metadados.contemPrintTelaInicial === true,
+        });
+
+        const coletadoAtual = { ...(lembradoDoc?.coletado ?? {}) };
+        coletadoAtual[chaveDoc] = {
+          ...(coletadoAtual[chaveDoc] ?? {}),
+          confirmado: avaliacaoDoc.status === STATUS_DOCUMENTO.VALIDADO,
+          recebido: true,
+          status: avaliacaoDoc.status,
+          motivo: avaliacaoDoc.motivo,
+          atualizado_em: new Date().toISOString(),
+        };
+        await supabase
+          .from("memoria")
+          .update({ coletado: coletadoAtual, atualizado_em: new Date().toISOString() })
+          .eq("id_conversa", conversa.id);
+
+        const memAtualizada = { ...(lembradoDoc ?? {}), coletado: coletadoAtual };
+        const checklist = criarChecklistDinamica({
+          convenio: memAtualizada?.convenio || "padrao",
+          operacao: memAtualizada?.operacao || "refinanciamento",
+          memoria: memAtualizada,
+        });
+        const faltam = documentosPendentes(checklist);
+
+        let textoDoc = avaliacaoDoc.mensagem;
+        if (avaliacaoDoc.status === STATUS_DOCUMENTO.VALIDADO) {
+          if (faltam.length > 0) {
+            const proximo = faltam[0];
+            textoDoc = `${avaliacaoDoc.mensagem} Agora só falta ${proximo.rotulo} pra seguirmos. Se tiver dificuldade, me chama que te ajudo!`;
+          } else {
+            textoDoc = `${avaliacaoDoc.mensagem} Chegou tudo que precisávamos — vou encaminhar pra conferência final com o gerente e te mantenho informado de tudo.`;
+          }
+        }
+
+        await abrirRascunho({
+          idConversa: conversa.id,
+          texto: textoDoc,
+          categoria: "documentos",
+          origem: "bot",
+        });
+
+        if (avaliacaoDoc.precisaConsultor || (avaliacaoDoc.status === STATUS_DOCUMENTO.VALIDADO && faltam.length === 0)) {
+          await supabase
+            .from("conversas")
+            .update({
+              etapa: faltam.length === 0 && avaliacaoDoc.status === STATUS_DOCUMENTO.VALIDADO ? "documentos_recebidos" : conversa.etapa,
+              estagio: "aguardando_bot",
+              so_voce: false,
+              atualizado_em: new Date().toISOString(),
+            })
+            .eq("id", conversa.id);
+          if (faltam.length === 0 && avaliacaoDoc.status === STATUS_DOCUMENTO.VALIDADO) {
+            conversa.etapa = "documentos_recebidos";
+          }
+          if (avaliacaoDoc.precisaConsultor) {
+            await abrirPendencia({
+              idConversa: conversa.id,
+              pergunta: `[DOCUMENTO ILEGÍVEL] Cliente enviou ${chaveDoc} que não pôde ser validado automaticamente.`,
+              contexto: null,
+              categoria: "documentos",
+              motivo: avaliacaoDoc.motivo,
+              memoria: memAtualizada,
+            });
+          }
+        }
+        return avaliacaoDoc;
+      }
+
+      const temPendencia = await jaTemPendenciaAberta(conversa.id);
+      const jaComHumano =
+        conversa.so_voce === true ||
+        conversa.etapa === "aguardando_consultor" ||
+        conversa.etapa === "aguardando_voce" ||
+        conversa.estagio === "aguardando_voce" ||
+        conversa.estagio === "aguardando_consultor" ||
+        temPendencia;
+
+      if (jaComHumano) {
+        await memoria.confirmarPeloUltimoPedido(conversa.id);
+        await supabase
+          .from("conversas")
+          .update({
+            so_voce: true,
+            etapa: "documentos_recebidos",
+            estagio: "aguardando_consultor",
+            atualizado_em: new Date().toISOString(),
+          })
+          .eq("id", conversa.id);
+        conversa.so_voce = true;
+        conversa.etapa = "documentos_recebidos";
+        conversa.estagio = "aguardando_consultor";
+        log.info(
+          `[Documento] ${conversa.nome ?? conversa.telefone} enviou arquivo enquanto a conversa já estava com o consultor; atualizei para documentos_recebidos sob controle humano.`
+        );
+        return;
+      }
+
       const ciclo = executor.novoCiclo({ idConversa: conversa.id, quem: "documento" });
 
       /*
@@ -1329,9 +1570,11 @@ export function criarFluxo(supabase, userId, { observador = observadorMudo() } =
       /* ---- 1. retrato ---- */
 
       const textoNormalizado = (texto || "").toLowerCase().trim();
+      const temNegacaoNaMensagem = /\b(?:n[aã]o|jamais|nunca|nem|sem)\b/i.test(textoNormalizado);
 
-      // Padrão restrito de retomada explícita (não inclui saudações soltas como "oi" ou "bom dia")
+      // Padrão restrito de retomada explícita (rejeita frases negadas como "Não quero ver oferta de novo")
       const querRetomarExplicito =
+        !temNegacaoNaMensagem &&
         /\b(?:quer[oa]\s+(?:faz(?:er)?|ver|simula|propost|atend|retom|volt|continuar)|wuero|volte?i(?:\s+a\s+ter\s+interesse)?|faz(?:er)?\s+dnv|de\s+novo|vamos\s+fazer|pode\s+fazer|bora\s+fazer|mudei\s+de\s+ideia|quero\s+sim)\b/i.test(
           textoNormalizado
         );
@@ -1344,6 +1587,131 @@ export function criarFluxo(supabase, userId, { observador = observadorMudo() } =
         log.info(
           `[Marco Temporal] Mensagem de ${conversa.telefone} ignorada pela governança: ${checagemTemporal.motivo}`
         );
+        return;
+      }
+
+      // 0a. Detecção de PEDIDO EXPLÍCITO DE DESCADASTRAMENTO (LGPD) — processado ANTES do bloqueio de piloto!
+      const temNegacaoDescadastro =
+        /\b(?:n[aã]o|nunca|jamais)\s+(?:quero|vou|posso|precisa(?:\s+de)?|pedi|solicitei|autorizei)\s+(?:para\s+)?(?:me\s+)?(?:descadastr\w*|sair(?:\s+da\s+lista)?|cancelar\s+(?:o\s+)?(?:cadastro|contato|mensagens?))\b/i.test(textoNormalizado) ||
+        /\b(?:quero|desejo|gostaria\s+de)\s+continuar\s+recebendo\b/i.test(textoNormalizado) ||
+        /\bn[aã]o\s+quero\s+me\s+descadastr\w*\b/i.test(textoNormalizado) ||
+        /\bsem\s+(?:descadastr\w*|sair(?:\s+da\s+lista)?)\b/i.test(textoNormalizado) ||
+        /\bn[aã]o\s+(?:o\s+)?(?:meu\s+)?cadastro\b/i.test(textoNormalizado);
+
+      const ehDuvidaOuCitacaoDescadastro =
+        /\b(?:op[cç][aã]o|bot[aã]o|fun[cç][aã]o|termo|palavra|escreveram|mandaram|disseram|citou|citam|veio)\b.{0,30}\bdescadastr\w*\b/i.test(textoNormalizado) ||
+        /\bdescadastr\w*\b.{0,30}\bcomo\s+exemplo\b/i.test(textoNormalizado) ||
+        /["“'][^"“”']*descadastr[^"“”']*["”']/i.test(texto) ||
+        /\bdescadastr\w*[,\s]+(?:o\s+que\s+(?:significa|[eé])|para\s+que\s+serve)\b/i.test(textoNormalizado) ||
+        /\bo\s+que\s+(?:significa|[eé])\s+(?:esse\s+|a\s+op[cç][aã]o\s+)?descadastr\w*\b/i.test(textoNormalizado);
+
+      const ehCancelamentoDeContratoOuDuvida =
+        /\b(?:cancelar|cancelamento)\s+(?:d[oe]\s+|a\s+|o\s+)?(?:empr[eé]stimo|contrato|proposta|simula[cç][aã]o|opera[cç][aã]o|portabilidade|refin)\b/i.test(textoNormalizado) ||
+        /\b(?:como|onde|qual|posso|consigo|tem\s+como)\s+(?:eu\s+)?(?:fa[cç]o\s+pra\s+)?cancelar\b/i.test(textoNormalizado);
+
+      const temPedidoDescadastroExplicito =
+        /\b(?:descadastr(?:ar|e|em|a|ou|amento|o)|desinscrev(?:er|a|am|o))\b/i.test(textoNormalizado) ||
+        /\bn[aã]o\s+(?:me\s+)?(?:mande|manda|chame|chama|envie|envia)\s+mais\s+(?:mensagens?|msgs?|zaps?)\b/i.test(textoNormalizado) ||
+        /\bn[aã]o\s+quero\s+(?:mais\s+)?(?:receber\s+)?(?:mensagens?|msgs?|zaps?|contato)\b/i.test(textoNormalizado) ||
+        /\b(?:tire|tira|tirem|tirar|remover?|remova|removam)\s+(?:(?:o\s+)?(?:meu\s+)?(?:n[uú]mero|contato|telefone|zap)|da\s+(?:base|lista|cadastro|sistema))\b/i.test(textoNormalizado);
+
+      const regexDescadastroEstrito =
+        /^(?:pare|para|parar|sair|descadastrar|descadastre|descadastrem|stop)[.!?]*$|\b(?:(?:favor\s+)?(?:pare|para|parar|parem)\s+de\s+(?:me\s+)?(?:mandar|enviar|chamar|ligar|procurar|contatar|incomodar|perturbar)|(?:pare|para|parar|parem)\s+de\s+(?:mandar|enviar)\s+(?:msg|msgs|mensagem|mensagens|zap)|n[aã]o\s+me\s+(?:mande|manda|chame|chama|envie|envia|procure|procura|ligue|liga|contate|contata|incomode|incomoda|perturbe|perturba)(?:\s+mais)?|n[aã]o\s+autorizo\s+(?:que\s+(?:usem|utilizem)\s+)?(?:meu\s+)?(?:telefone|n[uú]mero|contato)|remover?\s+(?:o\s+)?(?:meu\s+)?(?:n[uú]mero|contato)|descadastr(?:ar|e|em|a|ou|amento|o)|desinscrev(?:er|a|am|o)|(?:excluir?|exclua|excluam|apagar?|apague|apaguem|tire|tira|tirem|tirar|remover?|remova|removam)\s+(?:(?:o\s+|de\s+)?(?:meu\s+)?)?(?:n[uú]mero|contato|telefone|zap|whatsapp)\s*(?:da\s+(?:base|lista|cadastro|sistema))?|(?:excluir?|exclua|excluam|apagar?|apague|apaguem|tire|tira|tirem|tirar|remover?|remova|removam)\s+da\s+(?:base|lista|cadastro|sistema)|sair\s+da\s+lista|lista\s+negra|bloquear?\s+contatos?|n[aã]o\s+quero\s+(?:mais\s+)?(?:receber|mensagens?|msgs?|zaps?)|opt[\s-]?out)\b/i;
+
+      const ehPedidoOptOut =
+        !temNegacaoDescadastro &&
+        !ehDuvidaOuCitacaoDescadastro &&
+        (!ehCancelamentoDeContratoOuDuvida || temPedidoDescadastroExplicito) &&
+        regexDescadastroEstrito.test(textoNormalizado);
+
+      if (ehPedidoOptOut) {
+        if (conversa.opt_out === true) {
+          log.info(`[LGPD Opt-Out] Cliente ${conversa.telefone} já está com opt-out ativo. Requisição duplicada ignorada idempotentemente.`);
+          return;
+        }
+
+        log.destaque(`[LGPD Opt-Out] Cliente ${conversa.telefone} solicitou descadastramento explícito.`);
+        const agoraIso = new Date().toISOString();
+
+        // Cancela solicitações de follow-up imediatamente como medida de contenção
+        try {
+          await supabase
+            .from("solicitacoes_followup")
+            .update({
+              status: "cancelada",
+              rejeicao_motivo: "Cliente solicitou opt-out LGPD",
+              atualizado_em: agoraIso,
+            })
+            .eq("id_conversa", conversa.id)
+            .in("status", ["pendente", "aprovada"]);
+        } catch {}
+
+        // CAS atômico estrito: só ganha quem atualizar de opt_out = false para opt_out = true
+        let updateBuilder = supabase
+          .from("conversas")
+          .update({
+            opt_out: true,
+            opt_out_em: agoraIso,
+            motivo_opt_out: "solicitado_pelo_cliente",
+            atender: false,
+            seguir: false,
+            etapa: "perdido",
+            motivo_perda: "opt_out_lgpd",
+            atualizado_em: agoraIso,
+          })
+          .eq("id", conversa.id);
+
+        if (typeof updateBuilder?.eq === "function") {
+          updateBuilder = updateBuilder.eq("opt_out", false);
+        }
+        if (typeof updateBuilder?.select === "function") {
+          updateBuilder = updateBuilder.select("id");
+        }
+
+        const { data: convOptOut, error: erroOptOut } = await updateBuilder;
+
+        if (erroOptOut) {
+          log.erro(
+            `[LGPD Opt-Out] Falha ao gravar opt_out no banco para ${conversa.id}: ${erroOptOut.message}. Não confirmarei descadastramento falso.`
+          );
+          return;
+        }
+
+        conversa.opt_out = true;
+        conversa.atender = false;
+        conversa.seguir = false;
+        conversa.etapa = "perdido";
+        conversa.motivo_perda = "opt_out_lgpd";
+
+        // Se 0 linhas foram atualizadas pelo CAS, outro processo concorrente já efetuou o opt-out
+        const linhasAtualizadas = Array.isArray(convOptOut) ? convOptOut.length : 1;
+        if (linhasAtualizadas === 0) {
+          log.info(`[LGPD Opt-Out] Outro processo concorrente já efetuou o opt-out para ${conversa.id}. Ignorando duplicidade idempotentemente.`);
+          return;
+        }
+
+        try {
+          await supabase.from("consentimento_historico").insert({
+            user_id: userId,
+            id_conversa: conversa.id,
+            telefone: conversa.telefone,
+            tipo_evento: "opt_out_solicitado",
+            canal: "whatsapp",
+            mensagem_gatilho: texto,
+            criado_em: agoraIso,
+          });
+        } catch {}
+
+        // Enfileira confirmação formal de descadastramento (sem novas ofertas) somente após persistência confirmada
+        const confirmacaoOptOut =
+          "Entendido perfeitamente. Seu número foi descadastrado e você não receberá mais mensagens da CapitalCred. Agradecemos sua atenção!";
+        await supabase.from("rascunhos").insert({
+          user_id: userId,
+          id_conversa: conversa.id,
+          texto_sugerido: confirmacaoOptOut,
+          status: "aprovado",
+          categoria: "opt_out",
+        });
         return;
       }
 
@@ -1373,125 +1741,104 @@ export function criarFluxo(supabase, userId, { observador = observadorMudo() } =
         }
       }
 
-      // 0. LGPD Opt-out estrito: cliente descadastrado só é respondido se expressamente pedir para retomar/fazer a operação
+      // 0b. LGPD Opt-out estrito: cliente descadastrado só é respondido se houver consentimento explícito de contato (P0-05)
       if (conversa.opt_out === true) {
+        const ehReclamacaoDeNovoEnvio =
+          /\b(?:mandar(?:am)?|enviar(?:am)?|recebi|chamando|procurando)\b[^?.!]{0,35}\bde\s+novo\b/i.test(textoNormalizado);
+        const ehConsultaTerceiroOuPrivacidade =
+          /\b(?:pol[ií]tica\s+de\s+privacidade|outra\s+pessoa|de\s+outro|terceir[oa])\b/i.test(textoNormalizado);
+        const ehPergunta = /\?|\b(?:como|onde|quando|posso|tem\s+como)\b/i.test(textoNormalizado);
+        const ehAutorizacaoParar = /\b(?:interromp|parar?|cancel|cess|bloque)\w*\b/i.test(textoNormalizado);
+        const ehAutorizacaoBancoOuTerceiro = /\b(?:o\s+)?banco\b/i.test(textoNormalizado);
+
         const querRetomarOptOut =
-          /\b(?:quer[oa]\s+(?:faz(?:er)?|ver|simula|propost|atend|retom|volt)|wuero|reativ(?:ar)?|volte?i\s+a\s+ter\s+interesse|faz(?:er)?\s+dnv|de\s+novo|vamos\s+fazer|pode\s+fazer|quero\s+fazer|bora\s+fazer)\b/i.test(textoNormalizado);
+          !temNegacaoNaMensagem &&
+          !ehPergunta &&
+          !ehAutorizacaoParar &&
+          !ehAutorizacaoBancoOuTerceiro &&
+          !ehReclamacaoDeNovoEnvio &&
+          !ehConsultaTerceiroOuPrivacidade &&
+          (/\b(?:autorizo|permito|dou\s+consentimento)\b.{0,35}\b(?:contato|mensagens?)\b.{0,30}\b(?:capitalcred|empresa|voc[eê]s)?\b/i.test(textoNormalizado) ||
+            /\b(?:quero|gostaria\s+de)\s+(?:voltar\s+a\s+conversar|fazer\s+de\s+novo\s+a\s+simula[cç][aã]o|retomar\s+o\s+atendimento)\b/i.test(textoNormalizado));
 
         if (querRetomarOptOut) {
-          log.destaque(`[LGPD Opt-Out] Cliente ${conversa.telefone} (${nomeCliente ?? "contato"}) retomou contato voluntariamente; revogando opt-out.`);
+          log.destaque(`[LGPD Opt-Out] Cliente ${conversa.telefone} (${nomeCliente ?? "contato"}) retomou contato voluntariamente com consentimento explícito.`);
           const agoraIso = new Date().toISOString();
-          await supabase
-            .from("conversas")
-            .update({
-              opt_out: false,
-              opt_out_em: null,
-              motivo_opt_out: null,
-              atender: true,
-              seguir: true,
-              so_voce: false,
-              etapa: "em_atendimento",
-              motivo_perda: null,
-              atualizado_em: agoraIso,
-            })
-            .eq("id", conversa.id);
+
+          let erroOptIn = null;
+          let linhasOptIn = 0;
+          if (globalThis.falharAtualizacaoOptIn) {
+            erroOptIn = { message: "Falha simulada de banco ao reativar opt-in" };
+          } else {
+            let updateBuilder = supabase
+              .from("conversas")
+              .update({
+                opt_out: false,
+                opt_out_em: null,
+                motivo_opt_out: null,
+                atender: true,
+                seguir: true,
+                so_voce: false,
+                etapa: "conversando",
+                motivo_perda: null,
+                atualizado_em: agoraIso,
+              })
+              .eq("id", conversa.id);
+
+            if (typeof updateBuilder?.eq === "function") {
+              updateBuilder = updateBuilder.eq("opt_out", true);
+            }
+            if (typeof updateBuilder?.select === "function") {
+              updateBuilder = updateBuilder.select("id");
+            }
+
+            const resOptIn = await updateBuilder;
+            if (resOptIn?.error) erroOptIn = resOptIn.error;
+            linhasOptIn = Array.isArray(resOptIn?.data) ? resOptIn.data.length : 1;
+          }
+
+          if (erroOptIn) {
+            log.erro(`[LGPD Opt-In] Falha ao persistir reativação no banco: ${erroOptIn.message}`);
+            return;
+          }
+
           conversa.opt_out = false;
           conversa.atender = true;
           conversa.seguir = true;
           conversa.so_voce = false;
-          conversa.etapa = "em_atendimento";
+          conversa.etapa = "conversando";
           conversa.motivo_perda = null;
 
-          try {
-            await supabase.from("consentimento_historico").insert({
-              user_id: userId,
-              id_conversa: conversa.id,
-              telefone: conversa.telefone,
-              tipo_evento: "opt_in_reativacao",
-              canal: "whatsapp",
-              mensagem_gatilho: texto,
-              criado_em: agoraIso,
-            });
-            // Destrava pendências abertas anteriores à desistência
-            await supabase
-              .from("pendencias")
-              .update({
-                status: "respondida",
-                resposta: "Reativação de atendimento",
-                respondida_em: agoraIso,
-              })
-              .eq("id_conversa", conversa.id)
-              .eq("status", "aberta");
-          } catch {}
+          if (linhasOptIn > 0) {
+            try {
+              await supabase.from("consentimento_historico").insert({
+                user_id: userId,
+                id_conversa: conversa.id,
+                telefone: conversa.telefone,
+                tipo_evento: "opt_in_reativacao",
+                canal: "whatsapp",
+                mensagem_gatilho: texto,
+                criado_em: agoraIso,
+              });
+              // Destrava pendências abertas anteriores à desistência
+              await supabase
+                .from("pendencias")
+                .update({
+                  status: "respondida",
+                  resposta: "Reativação de atendimento",
+                  respondida_em: agoraIso,
+                })
+                .eq("id_conversa", conversa.id)
+                .eq("status", "aberta");
+            } catch {}
+          }
         } else {
-          log.info(`[LGPD Opt-Out] ${conversa.telefone} (${nomeCliente ?? "contato"}) está com opt-out ativo. Mensagem ambígua/não explícita bloqueada.`);
+          log.info(`[LGPD Opt-Out] ${conversa.telefone} (${nomeCliente ?? "contato"}) está com opt-out ativo. Mensagem sem autorização explícita de contato bloqueada.`);
           return;
         }
       }
 
-      // Detecção de PEDIDO EXPLÍCITO DE DESCADASTRRAMENTO (LGPD)
-      // Distingue rigorosamente pedido de opt-out de objeção comercial comum ("não quero", "taxa alta")
-      const ehPedidoOptOut =
-        /^(pare|parar|sair|descadastrar|cancelar|stop)$/i.test(textoNormalizado) ||
-        /\b(?:(?:favor\s+)?(?:pare|parar)\s+de\s+(?:me\s+)?(?:mandar|enviar)|n[aã]o\s+me\s+(?:mande|chame|envie)\s+mais|remover?\s+(?:o\s+)?(?:meu\s+)?(?:n[uú]mero|contato)|descadastrar?|excluir?\s+(?:meus\s+dados|meu\s+n[uú]mero)|apagar?\s+meu\s+n[uú]mero|tirar\s+meu\s+n[uú]mero|sair\s+da\s+lista|bloquear\s+contatos?|n[aã]o\s+quero\s+(?:mais\s+)?receber|opt[\s-]?out)\b/i.test(textoNormalizado);
-
-      if (ehPedidoOptOut) {
-        log.destaque(`[LGPD Opt-Out] Cliente ${conversa.telefone} solicitou descadastramento explícito.`);
-        const agoraIso = new Date().toISOString();
-        await supabase
-          .from("conversas")
-          .update({
-            opt_out: true,
-            opt_out_em: agoraIso,
-            motivo_opt_out: "solicitado_pelo_cliente",
-            atender: false,
-            seguir: false,
-            etapa: "perdido",
-            motivo_perda: "opt_out_lgpd",
-            atualizado_em: agoraIso,
-          })
-          .eq("id", conversa.id);
-        conversa.opt_out = true;
-        conversa.atender = false;
-        conversa.seguir = false;
-        conversa.etapa = "perdido";
-        conversa.motivo_perda = "opt_out_lgpd";
-
-        try {
-          await supabase.from("consentimento_historico").insert({
-            user_id: userId,
-            id_conversa: conversa.id,
-            telefone: conversa.telefone,
-            tipo_evento: "opt_out_solicitado",
-            canal: "whatsapp",
-            mensagem_gatilho: texto,
-            criado_em: agoraIso,
-          });
-        } catch {}
-
-        try {
-          await supabase
-            .from("solicitacoes_followup")
-            .update({
-              status: "cancelada",
-              rejeicao_motivo: "Cliente solicitou opt-out LGPD",
-              atualizado_em: agoraIso,
-            })
-            .eq("id_conversa", conversa.id)
-            .in("status", ["pendente", "aprovada"]);
-        } catch {}
-
-        // Enfileira confirmação formal de descadastramento (sem novas ofertas)
-        const confirmacaoOptOut = "Entendido perfeitamente. Seu número foi descadastrado e você não receberá mais mensagens da CapitalCred. Agradecemos sua atenção!";
-        await supabase.from("rascunhos").insert({
-          user_id: userId,
-          id_conversa: conversa.id,
-          texto_sugerido: confirmacaoOptOut,
-          status: "aprovado",
-          categoria: "opt_out",
-        });
-        return;
-      }
+      if (autorizarAtendimento && !(await autorizarAtendimento(conversa.id))) return;
 
       // Transição automática para primeiro_atendimento se estiver no início
       if (conversa.etapa === "novo_contato" || conversa.etapa === "novo") {
@@ -1518,7 +1865,7 @@ export function criarFluxo(supabase, userId, { observador = observadorMudo() } =
               atender: true,
               seguir: true,
               so_voce: false,
-              etapa: "em_atendimento",
+              etapa: "conversando",
               motivo_perda: null,
               atualizado_em: new Date().toISOString(),
             })
@@ -1526,7 +1873,7 @@ export function criarFluxo(supabase, userId, { observador = observadorMudo() } =
           conversa.atender = true;
           conversa.seguir = true;
           conversa.so_voce = false;
-          conversa.etapa = "em_atendimento";
+          conversa.etapa = "conversando";
           conversa.motivo_perda = null;
         } else {
           log.info(`${nomeCliente ?? "contato"} está encerrado/silenciado e não pediu retomada explícita. Só gravei.`);
@@ -1552,8 +1899,19 @@ export function criarFluxo(supabase, userId, { observador = observadorMudo() } =
       */
       const travada =
         conversa.estagio === "aguardando_voce" ||
+        conversa.estagio === "aguardando_consultor" ||
+        conversa.etapa === "aguardando_consultor" ||
         temPendencia ||
         conversa.so_voce === true;
+
+      const rotina = !travada ? respostaBreve(texto) : null;
+      if (rotina && (redacaoPermitida || rotina.categoria === "informacao")) {
+        const historicoBreve = await contextoDaConversa(conversa.id, 24);
+        const breve = respostaBreve(texto, historicoBreve);
+        observador.registrar(EVENTOS.DECIDIU, { idConversa: conversa.id, detalhe: breve.motivo });
+        await abrirRascunho({ idConversa: conversa.id, texto: breve.texto, categoria: breve.categoria });
+        return;
+      }
 
       const contexto = await contextoDaConversa(conversa.id);
 
@@ -1622,6 +1980,10 @@ export function criarFluxo(supabase, userId, { observador = observadorMudo() } =
           lembrado = await memoria.registrarRecusa(conversa.id, contextoCurto.chaveRecusada, texto);
           await memoria.registrarObjecao(conversa.id, "recusa_documento", texto);
 
+          if (travada) {
+            return;
+          }
+
           const textoRecusa = respostas.conferido(
             respostas.respostaRecusaContextual(
               contextoCurto.rotuloRecusado,
@@ -1664,12 +2026,13 @@ export function criarFluxo(supabase, userId, { observador = observadorMudo() } =
               texto: textoEsclarecimento,
               categoria: "saudacao",
               origem: "bot",
+              planoRedacao: { finalidade: "esclarecimento", tema: "entendimento", fragmentada: true },
             });
             return;
           }
         }
 
-        if (contextoCurto.tipo === "cobranca_ou_oi_contextual") {
+        if (contextoCurto.tipo === "cobranca_ou_oi_contextual" && !travada) {
           const textoCobranca = respostas.conferido(
             respostas.respostaCobrancaContextual(
               contextoCurto,
@@ -1682,9 +2045,78 @@ export function criarFluxo(supabase, userId, { observador = observadorMudo() } =
               texto: textoCobranca,
               categoria: "saudacao",
               origem: "bot",
+              planoRedacao: { finalidade: "retorno", fragmentada: true },
             });
             return;
           }
+        }
+
+        if (contextoCurto.tipo === "esclarecimento_numero_ambiguo" && !travada) {
+          const textoEsclarecimento = respostas.conferido(
+            respostas.respostaEsclarecimentoNumero(
+              contextoCurto,
+              lembrado?.nome ?? nomeCliente
+            )
+          );
+          if (textoEsclarecimento) {
+            await abrirRascunho({
+              idConversa: conversa.id,
+              texto: textoEsclarecimento,
+              categoria: "esclarecimento",
+              origem: "bot",
+            });
+            return;
+          }
+        }
+
+        if (contextoCurto.tipo === "numero_declarado_contextual") {
+          const campoChave = `declarado_${contextoCurto.tipoDado}`;
+          await memoria.aprender(conversa.id, {
+            [campoChave]: contextoCurto.formatado || contextoCurto.valor,
+            ultima_declaracao_cliente: contextoCurto.rotulo,
+          });
+          lembrado = await memoria.ler(conversa.id);
+        }
+
+        if (contextoCurto.tipo === "aceite_contextual" && !travada && !contextoCurto.emProposta) {
+          // O cliente confirmou a abordagem inicial ("Sim", "Pode mandar", "Quero", "Claro")
+          const daLista = await ciclo.usar("consultar_simulacao", { id_conversa: conversa.id });
+          if (daLista?.ok && daLista.dados?.disponivel) {
+            const respondeu = await responderComALista({
+              conversa,
+              nomeCliente,
+              pergunta: texto,
+              contexto,
+              lembrado,
+              dados: daLista.dados,
+              categoria: "valor",
+            });
+            if (respondeu) return;
+          }
+
+          const primeiroNomeCliente = primeiroNome(lembrado?.nome ?? nomeCliente);
+          const avisoSimulacao = primeiroNomeCliente
+            ? `Perfeito, ${primeiroNomeCliente}! Vou verificar sua simulação oficial no sistema e já te passo as condições certinho, tá bom?`
+            : "Perfeito! Vou verificar sua simulação oficial no sistema e já te passo as condições certinho, tá bom?";
+
+          await abrirRascunho({
+            idConversa: conversa.id,
+            texto: avisoSimulacao,
+            categoria: "humano",
+            origem: "bot",
+          });
+
+          await mandarProConsultor({
+            ciclo,
+            conversa,
+            nomeCliente,
+            lembrado,
+            pergunta: `Cliente aceitou a simulação ("${texto}"). Quanto libera para ${nomeCliente ?? "o cliente"} no Santander?`,
+            motivo: "cliente aceitou proposta de simulação",
+            categoria: "valor",
+            avisar: false,
+          });
+          return;
         }
       }
 
@@ -1715,9 +2147,10 @@ export function criarFluxo(supabase, userId, { observador = observadorMudo() } =
         });
       }
 
+      const textoParaAnalise = corrigirErrosDigitacao(texto);
       const classificacao = travada
         ? null
-        : await classificar({ texto, contexto });
+        : await classificar({ texto: textoParaAnalise, contexto });
 
       if (classificacao) {
         observador.registrar(EVENTOS.CLASSIFICOU, {
@@ -1732,15 +2165,118 @@ export function criarFluxo(supabase, userId, { observador = observadorMudo() } =
       /*
         Inteligência Comercial CapitalCred: Objeções e Qualificação SPIN
       */
-      const objecaoDetectada = identificarObjecao(texto);
+      let objecaoDetectada = identificarObjecao(textoParaAnalise) || identificarObjecao(texto);
+      if (classificacao?.motivo === "pediu atendimento humano") {
+        objecaoDetectada = null;
+      }
+      const jaTemPropostaApresentada =
+        Boolean(
+          lembrado?.simulacao?.valor ||
+            lembrado?.simulacao?.parcela ||
+            lembrado?.simulacao?.expiraEm
+        ) ||
+        [
+          "proposta_apresentada",
+          "proposta_enviada",
+          "simulacao_apresentada",
+          "em_negociacao",
+          "fechamento",
+          "documentos",
+          "aguardando_documentos",
+        ].includes(conversa.etapa);
+      const ultimaEnviadaDaConversa =
+        Array.isArray(contexto)
+          ? [...contexto].reverse().find((m) => m?.direcao === "enviada")?.texto ?? ""
+          : "";
+      const veioDeQuebraGeloIdentidade = ehQuebraGeloIdentidade(ultimaEnviadaDaConversa);
+
+      // REGRA INVIOLAVEL: "sim" / "sou eu" logo apos confirmacao de identidade
+      // NUNCA vira autorizacao para simulacao nem acordo de fechamento.
+      if (!objecaoDetectada && jaTemPropostaApresentada && !veioDeQuebraGeloIdentidade && aceitouAAbordagem(texto)) {
+        objecaoDetectada = criarObjetoAcordoFechamento();
+      }
       if (objecaoDetectada) {
         observador.registrar(EVENTOS.CLASSIFICOU, {
           idConversa: conversa.id,
           detalhe: `objeção detectada: ${objecaoDetectada.tipo}`,
         });
 
+        if (objecaoDetectada.tipo === "numero_incorreto") {
+          const desculpa = respostas.respostaObjecao("numero_incorreto", null);
+          if (desculpa) {
+            await abrirRascunho({ idConversa: conversa.id, texto: desculpa, categoria: "objecao", origem: "bot" });
+          }
+          const agoraIso = new Date().toISOString();
+          try {
+            await supabase
+              .from("conversas")
+              .update({
+                seguir: false,
+                atender: false,
+                etapa: "perdido",
+                motivo_perda: "numero_incorreto",
+                atualizado_em: agoraIso,
+              })
+              .eq("id", conversa.id);
+            conversa.seguir = false;
+            conversa.atender = false;
+            conversa.etapa = "perdido";
+
+            await supabase
+              .from("solicitacoes_followup")
+              .update({
+                status: "cancelada",
+                rejeicao_motivo: "Destinatário informou número incorreto",
+                atualizado_em: agoraIso,
+              })
+              .eq("id_conversa", conversa.id)
+              .in("status", ["pendente", "aprovada"]);
+          } catch {}
+          return;
+        }
+
         if (objecaoDetectada.tipo === "nao_envia_documentos") {
           lembrado = await memoria.registrarRecusa(conversa.id, null, texto);
+        }
+
+        const querReduzirParcelaNaEntrada =
+          /\b(?:baixar|reduzir|diminuir|abaixar)\s+(?:o\s+valor\s+)?(?:d[ae]\s+)?(?:parcela|presta[cç][aã]o)\b/i.test(texto) ||
+          /\b(?:s[oó]\s+quero|s[oó]\s+tenho\s+interesse\s+em|meu\s+interesse\s+[eé]\s+(?:s[oó]\s+)?)\s*(?:baixar|reduzir|diminuir|abaixar)\b/i.test(texto) ||
+          (/\b(?:n[aã]o\s+quero|n[aã]o\s+preciso\s+de)\s+(?:dinheiro(?:\s+extra|\s+na\s+conta)?|troco)\b/i.test(texto) &&
+            /\b(?:parcela|presta[cç][aã]o|redu[cç][aã]o|reduzir|baixar|diminuir)\b/i.test(texto));
+
+        if (objecaoDetectada.tipo === "nao_tem_interesse" && !querReduzirParcelaNaEntrada) {
+          const despedida = respostas.respostaObjecao("nao_tem_interesse", lembrado?.nome ?? nomeCliente);
+          if (despedida) {
+            await abrirRascunho({ idConversa: conversa.id, texto: despedida, categoria: "objecao", origem: "bot" });
+          }
+          const agoraIso = new Date().toISOString();
+          try {
+            await supabase
+              .from("conversas")
+              .update({
+                seguir: false,
+                atender: false,
+                etapa: "perdido",
+                motivo_perda: "sem_interesse",
+                atualizado_em: agoraIso,
+              })
+              .eq("id", conversa.id);
+            conversa.seguir = false;
+            conversa.atender = false;
+            conversa.etapa = "perdido";
+
+            await supabase
+              .from("solicitacoes_followup")
+              .update({
+                status: "cancelada",
+                rejeicao_motivo: "Cliente recusou a oferta (sem interesse)",
+                atualizado_em: agoraIso,
+              })
+              .eq("id_conversa", conversa.id)
+              .in("status", ["pendente", "aprovada"]);
+          } catch {}
+          return;
         }
 
         const objecoesJaRegistradas = Array.isArray(lembrado?.objecoes_identificadas)
@@ -1748,19 +2284,55 @@ export function criarFluxo(supabase, userId, { observador = observadorMudo() } =
           : [];
         lembrado = await memoria.registrarObjecao(conversa.id, objecaoDetectada.tipo, texto);
 
+        if (objecaoDetectada.tipo === "encerrar_conversa") {
+          log.info(`[Atendimento] Cliente pediu encerramento direto. Respeitando e encerrando.`);
+          const agoraIso = new Date().toISOString();
+          try {
+            await supabase
+              .from("conversas")
+              .update({
+                atender: false,
+                seguir: false,
+                etapa: "perdido",
+                motivo_perda: "encerrado_pelo_cliente",
+                atualizado_em: agoraIso,
+              })
+              .eq("id", conversa.id);
+          } catch {}
+          conversa.atender = false;
+          conversa.seguir = false;
+          conversa.etapa = "perdido";
+
+          const textoEncerrar = respostas.conferido(
+            respostas.respostaObjecao("encerrar_conversa", lembrado?.nome ?? nomeCliente)
+          );
+          if (textoEncerrar) {
+            await abrirRascunho({
+              idConversa: conversa.id,
+              texto: textoEncerrar,
+              categoria: "humano",
+              origem: "bot",
+            });
+          }
+          return;
+        }
+
         if (objecaoDetectada.tipo === "opt_out_explicito") {
           try {
             await supabase
               .from("conversas")
               .update({
                 opt_out: true,
+                opt_out_em: new Date().toISOString(),
+                motivo_opt_out: "solicitado_pelo_cliente",
                 atender: false,
                 seguir: false,
                 etapa: "perdido",
                 motivo_perda: "opt_out_explicito",
                 atualizado_em: new Date().toISOString(),
               })
-              .eq("id", conversa.id);
+              .eq("id", conversa.id)
+              .eq("opt_out", false);
             conversa.opt_out = true;
             conversa.atender = false;
             conversa.seguir = false;
@@ -1786,23 +2358,12 @@ export function criarFluxo(supabase, userId, { observador = observadorMudo() } =
               (o) => o.tipo === "nao_tem_interesse" || o.tipo === "recusa_oferta"
             );
 
-            const jaRespondeuDesinteresse =
-              jaTinhaObjecaoNaMemoria ||
-              (objecoesAnteriores ?? []).some(
-                (r) =>
-                  Boolean(r.texto_sugerido) &&
-                  (/sem\s+compromisso/i.test(r.texto_sugerido) ||
-                    /prefere\s+que\s+eu\s+encerre/i.test(r.texto_sugerido) ||
-                    /lucro\s+voltar\s+pro\s+seu\s+bolso/i.test(r.texto_sugerido) ||
-                    /b[oó\u00f4]nus/i.test(r.texto_sugerido) ||
-                    /economia/i.test(r.texto_sugerido))
-              );
+            const ehRecusaExplicita =
+              objecaoDetectada.tipo === "nao_tem_interesse" ||
+              objecaoDetectada.tipo === "encerrar_conversa" ||
+              objecaoDetectada.tipo === "recusa_oferta";
 
-            if (
-              jaRespondeuDesinteresse &&
-              (objecaoDetectada.tipo === "nao_tem_interesse" ||
-                /\b(?:n[aã]o\s+quero(?:\s+mesmo)?|pode\s+encerrar|encerrar)\b/i.test(texto))
-            ) {
+            if (jaTinhaObjecaoNaMemoria && ehRecusaExplicita) {
               log.info(`[Atendimento] Cliente reiterou desinteresse. Respeitando e encerrando.`);
               const agoraIso = new Date().toISOString();
               await supabase
@@ -1881,7 +2442,250 @@ export function criarFluxo(supabase, userId, { observador = observadorMudo() } =
         } catch {}
       }
 
-      /* ---- 2. decidir ---- */
+      /* ---- 2. estratégia comercial e decisão ---- */
+
+      let historicoMensagens = [];
+      let historicoBot = [];
+      try {
+        const { data: msgsHist } = await supabase
+          .from("mensagens")
+          .select("direcao, texto")
+          .eq("id_conversa", conversa.id)
+          .order("criado_em", { ascending: false })
+          .limit(12);
+        historicoMensagens = (msgsHist ?? []).reverse();
+        historicoBot = historicoMensagens
+          .filter((m) => m.direcao === "enviada" && m.texto)
+          .map((m) => m.texto);
+      } catch {}
+
+      try {
+        const { data: rascHist } = await supabase
+          .from("rascunhos")
+          .select("texto_sugerido")
+          .eq("id_conversa", conversa.id)
+          .order("criado_em", { ascending: false })
+          .limit(8);
+        for (const r of rascHist ?? []) {
+          if (r?.texto_sugerido && !historicoBot.includes(r.texto_sugerido)) {
+            historicoBot.push(r.texto_sugerido);
+          }
+        }
+      } catch {}
+
+      const analiseConversacional = analisarEstadoConversacional({
+        texto,
+        mensagemCitada: conversa.mensagemCitada ?? null,
+        historico: historicoMensagens,
+        memoria: lembrado,
+        atrasoMs: conversa.atrasoMs ?? 0,
+      });
+
+      const checklistDinamica = criarChecklistDinamica({
+        convenio: lembrado?.convenio || "padrao",
+        operacao: lembrado?.operacao || "refinanciamento",
+        memoria: lembrado,
+      });
+
+      const decisaoComercial = avaliarDecisaoComercial({
+        conversa: { ...conversa, temPendenciaAberta: temPendencia },
+        memoria: lembrado,
+        analise: analiseConversacional,
+        objecao: objecaoDetectada,
+        classificacao,
+        checklist: checklistDinamica,
+        textoCliente: texto,
+      });
+
+      // Escolha explícita ou por valor aproximado de alternativa pré-validada pelo consultor
+      if (
+        !travada &&
+        !conversa.opt_out &&
+        !conversa.so_voce &&
+        decisaoComercial.temSimulacaoValida &&
+        analiseConversacional.referenciaCitada?.tipo === "escolha_alternativa" &&
+        decisaoComercial.alternativaInteresse
+      ) {
+        const escolhida = decisaoComercial.alternativaInteresse;
+        const simAtual = { ...(lembrado?.simulacao ?? {}), alternativaEscolhida: escolhida };
+        await supabase
+          .from("memoria")
+          .update({ simulacao: simAtual, atualizado_em: new Date().toISOString() })
+          .eq("id_conversa", conversa.id);
+        lembrado = { ...(lembrado ?? {}), simulacao: simAtual };
+
+        const textoFormal = respostas.formalizacaoCompleta(
+          { ...simAtual, ...escolhida },
+          lembrado?.nome ?? nomeCliente
+        );
+        if (textoFormal) {
+          await abrirRascunho({
+            idConversa: conversa.id,
+            texto: textoFormal,
+            categoria: "informacao",
+            origem: "consultor",
+          });
+          observador.registrar(EVENTOS.DECIDIU, {
+            idConversa: conversa.id,
+            detalhe: `formalizacao_completa · alternativa=${escolhida.prazo || "selecionada"}`,
+          });
+          return;
+        }
+      }
+
+      // Pós-venda após operação concluída confirmada
+      if (
+        conversa.etapa === "fechado" &&
+        analiseConversacional.intencoes.includes("agradecimento_pos_venda") &&
+        !conversa.opt_out &&
+        !conversa.so_voce
+      ) {
+        const textoPos = respostas.conferido(
+          respostas.respostaObjecao("pos_venda_conclusao", lembrado?.nome ?? nomeCliente, {
+            historicoBot,
+            tom: analiseConversacional.tomCliente,
+          })
+        );
+        if (textoPos) {
+          await abrirRascunho({
+            idConversa: conversa.id,
+            texto: textoPos,
+            categoria: "saudacao",
+            origem: "bot",
+          });
+          return;
+        }
+      }
+
+      // Confirmação explícita de formalização completa quando há simulação válida
+      if (
+        !travada &&
+        !conversa.opt_out &&
+        !conversa.so_voce &&
+        decisaoComercial.temSimulacaoValida &&
+        analiseConversacional.intencoes.includes("confirmacao_formalizacao") &&
+        lembrado?.simulacao?.alternativaEscolhida
+      ) {
+        const textoAcomp = respostas.conferido(
+          respostas.respostaObjecao("acompanhamento_operacao", lembrado?.nome ?? nomeCliente, {
+            historicoBot,
+            tom: analiseConversacional.tomCliente,
+          })
+        );
+        if (textoAcomp) {
+          await abrirRascunho({
+            idConversa: conversa.id,
+            texto: textoAcomp,
+            categoria: "saudacao",
+            origem: "bot",
+          });
+          await mandarProConsultor({
+            ciclo,
+            conversa,
+            nomeCliente,
+            lembrado,
+            pergunta: `[CONFIRMAÇÃO DE FORMALIZAÇÃO] Cliente confirmou a alternativa (${lembrado.simulacao.alternativaEscolhida.prazo || "selecionada"}). Dar andamento à conferência final.`,
+            motivo: "confirmacao_formalizacao_cliente",
+            categoria: "documentos",
+            avisar: false,
+          });
+          return;
+        }
+      }
+
+      // Lista documental dinâmica quando o cliente autoriza com simulação válida
+      if (
+        !travada &&
+        !conversa.opt_out &&
+        !conversa.so_voce &&
+        decisaoComercial.temSimulacaoValida &&
+        analiseConversacional.intencoes.includes("autoriza_lista_docs")
+      ) {
+        const faltam = documentosPendentes(checklistDinamica);
+        const listaFmt = faltam.length
+          ? faltam.map((i) => i.rotulo).join(", ")
+          : "nenhum item pendente — já recebemos tudo";
+        const nomeVoc = primeiroNome(lembrado?.nome ?? nomeCliente);
+        const textoLista = `${nomeVoc ? `${nomeVoc}, ` : ""}perfeito então :) Pra gente avançar com segurança, vou precisar apenas de: ${listaFmt}. Pode mandar um de cada vez — se tiver dificuldade pra achar algum, me chama que te ajudo!`;
+        await abrirRascunho({
+          idConversa: conversa.id,
+          texto: textoLista,
+          categoria: "documentos",
+          origem: "bot",
+        });
+        await marcarEsperandoDocumentos(conversa.id, conversa);
+        return;
+      }
+
+      // Tutorial aprovado quando o cliente pergunta onde encontrar documento
+      if (
+        !travada &&
+        !conversa.opt_out &&
+        !conversa.so_voce &&
+        objecaoDetectada?.tipo === "duvida_onde_encontrar_doc"
+      ) {
+        const chaveTutorial = /contracheque|holerite|sougov/i.test(texto)
+          ? "contracheque"
+          : /rg|cnh|foto/i.test(texto)
+            ? "documento_foto"
+            : /endere[cç]o|luz|[aá]gua/i.test(texto)
+              ? "comprovante_endereco"
+              : "extrato_margem";
+        const textoTutorial = obterTutorialDocumento(
+          chaveTutorial,
+          lembrado?.convenio || "padrao",
+          lembrado?.nome ?? nomeCliente
+        );
+        if (textoTutorial) {
+          await abrirRascunho({
+            idConversa: conversa.id,
+            texto: textoTutorial,
+            categoria: "orientacao",
+            origem: "bot",
+          });
+          observador.registrar(EVENTOS.DECIDIU, {
+            idConversa: conversa.id,
+            detalhe: `tutorial_documento · ${chaveTutorial}`,
+          });
+          return;
+        }
+      }
+
+      const diagnosticoComercial = analisarContextoComercial({
+        texto,
+        conversa: {
+          ...conversa,
+          temPendenciaAberta: temPendencia,
+        },
+        memoria: lembrado,
+        classificacao,
+        objecao: objecaoDetectada,
+        referencia,
+        ultimasMensagens,
+      });
+
+      const estrategiaComercial = escolherEstrategiaComercial(diagnosticoComercial, {
+        nomeCliente: primeiroNome(lembrado?.nome ?? nomeCliente),
+        memoria: lembrado,
+      });
+
+      observador.registrar(EVENTOS.CLASSIFICOU, {
+        idConversa: conversa.id,
+        detalhe: `estratégia: estágio=${diagnosticoComercial.estagioComercial} · finalidade=${estrategiaComercial.finalidade} · prioridade=${diagnosticoComercial.prioridadeCliente}`,
+      });
+
+      // Botão de Emergência persistente: preserva a mensagem recebida no banco, mas interrompe resposta automática.
+      const pausaFluxo = estaPausado({
+        instancia: conversa.id_conexao,
+        conversa: conversa.id,
+        cliente: conversa.telefone,
+        campanha: conversa.id_lista_origem,
+        modulo: "atendimento",
+      });
+      if (pausaFluxo.pausado) {
+        log.info(`[Pausa Emergência:${pausaFluxo.escopo}] Atendimento automático pausado para ${conversa.id} (${pausaFluxo.motivo}).`);
+        return;
+      }
 
       const decisao = decidir({
         // A decisão fala camelCase; o banco fala snake_case. A tradução é
@@ -1895,6 +2699,7 @@ export function criarFluxo(supabase, userId, { observador = observadorMudo() } =
         classificacao,
         ultimasMensagens,
         objecao: objecaoDetectada,
+        estrategiaComercial,
       });
 
       const conferida = validarDecisao(decisao);
@@ -2013,7 +2818,7 @@ export function criarFluxo(supabase, userId, { observador = observadorMudo() } =
             await abrirRascunho({
               idConversa: conversa.id,
               texto: respostaSeguranca,
-              categoria: "saudacao",
+              categoria: "humano",
               origem: "bot",
             });
           }
@@ -2044,6 +2849,43 @@ export function criarFluxo(supabase, userId, { observador = observadorMudo() } =
           observador.registrar(EVENTOS.HANDOFF, {
             idConversa: conversa.id,
             detalhe: "seguranca",
+          });
+          return;
+        }
+
+        if (
+          decisao.escalonamento === "simulacao_desatualizada" ||
+          decisao.escalonamento === "simulacao_inconsistente" ||
+          decisao.escalonamento === "fechamento_sem_simulacao"
+        ) {
+          const chaveSemDado =
+            decisao.escalonamento === "simulacao_desatualizada"
+              ? "simulação expirada"
+              : "qual simulação";
+          const avisoRevalidacao = respostas.conferido(
+            comNomeNaFrente(
+              lembrado?.nome ?? nomeCliente,
+              comoResponderSemTer({ tenho: false, precisoConfirmar: chaveSemDado })
+            )
+          );
+          if (avisoRevalidacao) {
+            await abrirRascunho({
+              idConversa: conversa.id,
+              texto: avisoRevalidacao,
+              categoria: "humano",
+              origem: "bot",
+            });
+          }
+
+          await mandarProConsultor({
+            ciclo,
+            conversa,
+            nomeCliente,
+            lembrado,
+            pergunta: `[${decisao.escalonamento.toUpperCase()}] Cliente quer avançar ("${texto}"), mas não há simulação válida (${decisao.motivo}). Confirme o valor vigente.`,
+            motivo: decisao.motivo,
+            categoria: "valor",
+            avisar: false,
           });
           return;
         }
@@ -2082,23 +2924,48 @@ export function criarFluxo(supabase, userId, { observador = observadorMudo() } =
         }
 
         // Se o cliente pediu simulação/valor e ainda não temos na lista, avisa imediatamente no tom do Ryan
-        if (decisao.escalonamento === "valor" && !daLista?.dados?.disponivel) {
+        if (
+          (decisao.escalonamento === "valor" || decisao.categoria === "valor") &&
+          !daLista?.dados?.disponivel
+        ) {
           const primeiroNomeCliente = primeiroNome(lembrado?.nome ?? nomeCliente);
           const avisoSimulacao = primeiroNomeCliente
-            ? `Vou fazer uma simulação aqui no sistema para você, ${primeiroNomeCliente}, para ver quanto libera certinho e já te passo as condições, tá bom?`
-            : "Vou fazer uma simulação aqui no sistema para você para ver quanto libera certinho e já te passo as condições, tá bom?";
+            ? `Perfeito, ${primeiroNomeCliente}! Vou verificar sua simulação aqui no sistema pra ver as condições certinho e já te retorno, tá bom?`
+            : "Perfeito! Vou verificar sua simulação aqui no sistema pra ver as condições certinho e já te retorno, tá bom?";
 
           await abrirRascunho({
             idConversa: conversa.id,
             texto: avisoSimulacao,
-            categoria: "saudacao",
+            categoria: "humano",
+            origem: "bot",
+          });
+        }
+
+        // Se o cliente pediu atendimento humano, confirma imediatamente e transfere
+        if (
+          decisao.escalonamento === "humano" ||
+          decisao.motivo === "cliente pediu atendimento humano" ||
+          estrategiaComercial?.motivoEncaminhamento === "cliente_pediu_humano"
+        ) {
+          const primeiroNomeCliente = primeiroNome(lembrado?.nome ?? nomeCliente);
+          const confirmacaoHandoff = primeiroNomeCliente
+            ? `Com certeza, ${primeiroNomeCliente}! Já estou passando seu atendimento diretamente para o nosso consultor falar com você por aqui.`
+            : "Com certeza! Já estou passando seu atendimento diretamente para o nosso consultor falar com você por aqui.";
+
+          await supabase.from("rascunhos").insert({
+            user_id: userId,
+            id_conversa: conversa.id,
+            texto_sugerido: confirmacaoHandoff,
+            categoria: "humano",
+            status: "aprovado",
+            automatico: true,
             origem: "bot",
           });
         }
 
         const perguntaAoConsultor =
           decisao.escalonamento === "valor"
-            ? `Quanto libera no total para ${nomeCliente ?? "o cliente"} no Santander? (Informe o valor total para calcularmos a redução de 62/38 ou 50/50 e gerar a proposta oficial)`
+            ? `Quanto libera no total para ${nomeCliente ?? "o cliente"} no Santander? (Informe o bruto conferido para calcular líquido e PS pela regra vigente de refinanciamento)`
             : texto;
 
         const chamada = await mandarProConsultor({
@@ -2128,13 +2995,23 @@ export function criarFluxo(supabase, userId, { observador = observadorMudo() } =
 
         // Conta só quando de fato criou uma pendência nova: o freio do
         // ping-pong mede casos, não mensagens repetidas do mesmo cliente.
-        if (abriu) {
+        if (decisao.assumirManual) {
+          await supabase
+            .from("conversas")
+            .update({
+              escalonamentos: (conversa.escalonamentos ?? 0) + (abriu ? 1 : 0),
+              so_voce: true,
+              estagio: "aguardando_voce",
+              atualizado_em: new Date().toISOString(),
+            })
+            .eq("id", conversa.id);
+          conversa.so_voce = true;
+          conversa.estagio = "aguardando_voce";
+        } else if (abriu) {
           await supabase
             .from("conversas")
             .update({
               escalonamentos: (conversa.escalonamentos ?? 0) + 1,
-              // O freio pegou: a conversa passa a ser sua até você devolver.
-              ...(decisao.assumirManual ? { so_voce: true } : {}),
             })
             .eq("id", conversa.id);
         }
@@ -2180,39 +3057,98 @@ export function criarFluxo(supabase, userId, { observador = observadorMudo() } =
         na saída, além de eu ter escrito todas à mão.
         ================================================================
       */
-      // Se for saudação pura, confere se já não enviamos saudação recentemente ou se há rascunho de saudação na fila para não flodar o cliente
+      // Se for saudação pura, confere se a conversa já está em andamento ou se há rascunho na fila para não flodar o cliente com novas saudações
       if (categoria === "saudacao") {
         try {
-          const [{ count: msgsRecentes }, { count: rascunhosRecentes }] = await Promise.all([
+          const [{ count: msgsEnviadasTotal }, { count: rascunhosNaFila }] = await Promise.all([
             supabase
               .from("mensagens")
               .select("id", { count: "exact", head: true })
               .eq("id_conversa", conversa.id)
-              .eq("direcao", "enviada")
-              .gte("criado_em", new Date(Date.now() - 15 * 60 * 1000).toISOString()),
+              .eq("direcao", "enviada"),
             supabase
               .from("rascunhos")
               .select("id", { count: "exact", head: true })
               .eq("id_conversa", conversa.id)
-              .eq("categoria", "saudacao")
-              .gte("criado_em", new Date(Date.now() - 5 * 60 * 1000).toISOString()),
+              .in("status", ["pendente", "aprovado"]),
           ]);
 
-          if ((msgsRecentes ?? 0) > 0 || (rascunhosRecentes ?? 0) > 0) {
-            log.info(`[Saudação] ${nomeCliente ?? "Cliente"} já recebeu saudação recente ou já tem rascunho em fila; suprimindo repetição.`);
+          if (
+            (msgsEnviadasTotal ?? 0) > 0 ||
+            (rascunhosNaFila ?? 0) > 0
+          ) {
+            log.info(
+              `[Saudação] Conversa com ${nomeCliente ?? "Cliente"} já está em andamento (${msgsEnviadasTotal ?? 0} msgs enviadas, etapa=${conversa.etapa}); suprimindo nova saudação de abertura.`
+            );
             return;
           }
         } catch {}
       }
 
-      const semIa = respostas.respostaDeterministica({
+      const objecoesHistorico = Array.isArray(lembrado?.objecoes_identificadas)
+        ? lembrado.objecoes_identificadas
+        : [];
+      const reiterada = Boolean(
+        objecaoDetectada &&
+          objecoesHistorico.filter((o) => o.tipo === objecaoDetectada.tipo).length > 1
+      );
+
+      const semIaPadrao = respostas.respostaDeterministica({
         categoria,
         mensagemCliente: texto,
         nomeCliente: primeiroNome(lembrado?.nome ?? nomeCliente),
         fatosNovos: novosFatos,
         objecao: objecaoDetectada,
-        semente: Date.now(),
+        reiterada,
+        historicoBot,
+        tom: analiseConversacional.tomCliente,
+        semente: Date.now() + historicoBot.length,
       });
+
+      let semIa = semIaPadrao;
+      let etapaRoteiroUsada = null;
+      const temSimulacaoValidada = Boolean(
+        lembrado?.simulacao?.valor || lembrado?.simulacao?.parcela
+      );
+      const elegivelRoteiroEtapa1 =
+        process.env.VEZ_ROTEIRO_CAPITALCRED_ATIVO === "1" &&
+        !temSimulacaoValidada &&
+        !conversa.opt_out &&
+        !conversa.so_voce &&
+        conversa.estagio !== "aguardando_voce" &&
+        !decisao.encaminharParaConsultor &&
+        !estrategiaComercial?.encaminharParaConsultor &&
+        (categoria === "saudacao" ||
+          ["motivo_contato", "confirmacao_identidade", "duvida_como_funciona"].includes(
+            objecaoDetectada?.tipo
+          ));
+
+      if (elegivelRoteiroEtapa1) {
+        const proximoPasso = proximasFalasEtapa1({
+          nome: primeiroNome(lembrado?.nome ?? nomeCliente),
+          textoCliente: texto,
+          passoAtual: lembrado?.coletado?._roteiro_etapa1 || null,
+          banco: lembrado?.banco || "Santander",
+        });
+        if (proximoPasso?.texto) {
+          semIa = proximoPasso.texto;
+          etapaRoteiroUsada = proximoPasso.passo;
+          const coletadoAtualizado = {
+            ...(lembrado?.coletado ?? {}),
+            _roteiro_etapa1: proximoPasso.passo,
+          };
+          try {
+            await supabase
+              .from("memoria")
+              .update({
+                coletado: coletadoAtualizado,
+                atualizado_em: new Date().toISOString(),
+              })
+              .eq("id_conversa", conversa.id);
+            if (lembrado) lembrado.coletado = coletadoAtualizado;
+          } catch {}
+        }
+      }
 
       if (semIa) {
         observador.registrar(EVENTOS.ESCREVEU, {
@@ -2221,12 +3157,60 @@ export function criarFluxo(supabase, userId, { observador = observadorMudo() } =
           ms: 0,
         });
 
+        const vaiEncaminhar = Boolean(
+          decisao.encaminharParaConsultor || estrategiaComercial?.encaminharParaConsultor
+        );
+        const categoriaRascunho =
+          vaiEncaminhar ||
+          objecaoDetectada?.tipo === "nao_tem_interesse" ||
+          objecaoDetectada?.tipo === "encerrar_conversa"
+            ? "humano"
+            : etapaRoteiroUsada
+              ? "objecao"
+              : categoria;
+
         const sozinhoSemIa = await abrirRascunho({
           idConversa: conversa.id,
           texto: semIa,
-          categoria,
+          categoria: categoriaRascunho,
           confianca: decisao.confianca,
+          planoRedacao: !vaiEncaminhar && categoriaRascunho === "objecao" &&
+              ["vou_pensar", "conversar_familia", "nao_confia_whatsapp", "ta_caro", "duvida_como_funciona", "nao_entendeu"].includes(objecaoDetectada?.tipo)
+              ? { finalidade: "objecao", tom: analiseConversacional.tomCliente, reiterada,
+                  tema: ["vou_pensar", "conversar_familia"].includes(objecaoDetectada?.tipo) ? "refletir"
+                    : objecaoDetectada?.tipo === "ta_caro" ? "custo"
+                      : ["duvida_como_funciona", "nao_entendeu"].includes(objecaoDetectada?.tipo) ? "entendimento" : "confianca" }
+              : null,
         });
+
+        if (vaiEncaminhar) {
+          if (objecaoDetectada?.tipo === "aponta_erro") {
+            await supabase
+              .from("conversas")
+              .update({
+                so_voce: true,
+                estagio: "aguardando_voce",
+                atualizado_em: new Date().toISOString(),
+              })
+              .eq("id", conversa.id);
+            conversa.so_voce = true;
+          }
+          await mandarProConsultor({
+            ciclo,
+            conversa,
+            nomeCliente,
+            lembrado,
+            pergunta: texto,
+            motivo: estrategiaComercial?.motivoEncaminhamento || decisao.motivo,
+            categoria:
+              objecaoDetectada?.tipo === "custo_total" ||
+              objecaoDetectada?.tipo === "nao_quero_aumentar_divida" ||
+              objecaoDetectada?.tipo === "comparando_propostas"
+                ? "valor"
+                : decisao.categoria ?? "objecao",
+            avisar: false,
+          });
+        }
 
         log.info(
           `→ ${sozinhoSemIa ? "RESPONDENDO" : "rascunho"}  ${nomeCliente ?? ""} · ${categoria} · sem IA`
@@ -2248,10 +3232,12 @@ export function criarFluxo(supabase, userId, { observador = observadorMudo() } =
       );
 
       let textoConsultas = consultasEmTexto(consultas);
-      if (objecaoDetectada) {
+      if (estrategiaComercial?.diretrizPrompt) {
+        textoConsultas = `${estrategiaComercial.diretrizPrompt}\n\n${textoConsultas}`;
+      } else if (objecaoDetectada) {
         textoConsultas =
           `DIRETRIZ DE PERSUASÃO E CONTORNO (${objecaoDetectada.tipo.toUpperCase()}):\n` +
-          `- Estratégia: ${objecaoDetectada.estrategia}\n` +
+          `- Estratégia: ${objecaoDetectada.identificacaoContextual ?? objecaoDetectada.estrategia ?? ""}\n` +
           `- Como responder obrigatoriamente: ${objecaoDetectada.diretriz}\n\n` +
           textoConsultas;
       }
@@ -2268,6 +3254,10 @@ export function criarFluxo(supabase, userId, { observador = observadorMudo() } =
         manual,
         memoria: memoria.emTexto(lembrado),
         consultas: textoConsultas,
+        tomCliente: analiseConversacional.tomCliente,
+        perguntasAbertas: analiseConversacional.perguntasAbertas,
+        historicoRespostasBot: historicoBot,
+        decisaoComercial,
       });
 
       /*
@@ -2321,7 +3311,10 @@ export function criarFluxo(supabase, userId, { observador = observadorMudo() } =
         ================================================================
       */
       const porta = validarAntesDeEnviar(rascunho, {
-        fontesPermitidas: [manual, texto, consultasEmTexto(consultas)],
+        fontesPermitidas: [
+          consultasEmTexto(consultas),
+          ...(estrategiaComercial?.fontesConceituaisPermitidas ?? []),
+        ],
         exemplos,
         manual,
         memoria: lembrado,
@@ -2442,21 +3435,53 @@ export function criarFluxo(supabase, userId, { observador = observadorMudo() } =
       const respostaCrua = String(pendencia.resposta ?? "").trim();
       const primeiroNomeCliente = primeiroNome(conversa?.nome);
       const numeros = numerosDeRisco(respostaCrua);
+      const camposEstruturados = extrairCamposFinanceirosEstruturados(respostaCrua, {
+        pergunta: pendencia.pergunta,
+        categoria: pendencia.categoria,
+      });
 
-      // Detecta se a resposta do operador é valor de redução / simulação
-      const valorBruto = comoNumero(respostaCrua);
+      const perguntaEhSobrePrazo =
+        pendencia.categoria === "prazo" ||
+        /\b(?:prazo|quantas\s+parcelas|quantos\s+meses|tempo|dura[cç][aã]o)\b/i.test(
+          String(pendencia.pergunta ?? "")
+        );
+      if (perguntaEhSobrePrazo) {
+        camposEstruturados.deveAplicarCalculoReducao = false;
+        if (!camposEstruturados.prazo && camposEstruturados.valorBaseCalculoReducao > 0) {
+          camposEstruturados.prazo = `${camposEstruturados.valorBaseCalculoReducao} meses`;
+        }
+      }
+
+      const consultorAindaVerificando = /\b(?:ainda\s+estou\s+verificando|estou\s+verificando|vou\s+verificar|conferindo|aguarde|consultando)\b/i.test(
+        respostaCrua
+      );
+      if (consultorAindaVerificando) {
+        camposEstruturados.deveAplicarCalculoReducao = false;
+      }
+
+      // Só aplica a regra de refinanciamento vigente quando o consultor informar redução bruta ou número puro sem prazo/CET/IOF/taxa/parcela/valor líquido
       let calculoReducao = null;
       let propostaPadrao = null;
 
-      if (valorBruto > 0 && (pendencia.categoria === "valor" || /^(?:libera\s*)?r?\$?\s*\d+/i.test(respostaCrua))) {
-        calculoReducao = calcularReducaoCapitalCred(valorBruto);
-        propostaPadrao =
-          `${primeiroNomeCliente ? `${primeiroNomeCliente}, ` : ""}conferi sua simulação aqui no sistema e o valor disponível para liberação é de ${calculoReducao.clienteFormatado}. Ficou bom pra você? Quer que eu te explique os próximos passos?`;
+      if (!consultorAindaVerificando && camposEstruturados.deveAplicarCalculoReducao && camposEstruturados.valorBaseCalculoReducao > 0) {
+        calculoReducao = calcularReducaoCapitalCred(camposEstruturados.valorBaseCalculoReducao);
+        if (calculoReducao.valido) {
+          propostaPadrao =
+            `${primeiroNomeCliente ? `${primeiroNomeCliente}, ` : ""}conferi sua simulação aqui no sistema e o valor disponível para liberação é de ${calculoReducao.clienteFormatado}` +
+            (camposEstruturados.parcela ? `, com parcela de ${camposEstruturados.parcela}` : "") +
+            (camposEstruturados.prazo ? ` e prazo de ${camposEstruturados.prazo}` : "") +
+            `. Ficou bom pra você? Quer que eu te explique os próximos passos?`;
+        }
       }
 
-      if (calculoReducao) {
+      if (calculoReducao?.valido) {
         await memoria.guardarSimulacao(pendencia.id_conversa, {
           valor: calculoReducao.clienteFormatado,
+          parcela: camposEstruturados.parcela ?? null,
+          taxa: camposEstruturados.taxa ?? null,
+          prazo: camposEstruturados.prazo ?? null,
+          cet: camposEstruturados.cet ?? null,
+          iof: camposEstruturados.iof ?? null,
           valorTotal: calculoReducao.valorTotal,
           valorCliente: calculoReducao.cliente,
           valorEmpresa: calculoReducao.empresa,
@@ -2464,42 +3489,53 @@ export function criarFluxo(supabase, userId, { observador = observadorMudo() } =
           idFonte: pendencia.id ?? null,
           de: "consultor",
         });
-      } else if (numeros.length) {
+      } else if (camposEstruturados.temCampoFinanceiro) {
         await memoria.guardarSimulacao(pendencia.id_conversa, {
-          valor: pendencia.resposta,
+          valor: camposEstruturados.valor_liquido ?? null,
+          parcela: camposEstruturados.parcela ?? null,
+          taxa: camposEstruturados.taxa ?? null,
+          prazo: camposEstruturados.prazo ?? null,
+          cet: camposEstruturados.cet ?? null,
+          iof: camposEstruturados.iof ?? null,
           idFonte: pendencia.id ?? null,
           de: "consultor",
         });
       }
 
-      // Se o operador apenas digitou um número cru (ex: "7600", "Libera 7600"), apresenta o valor líquido calculado sem inventar taxas ou prazos não informados
-      const ehNumeroSeco =
-        /^(?:libera\s*)?r?\$?\s*\d+(?:[.,]\d+)?(?:\s*(?:reais|no\s*total))?$/i.test(respostaCrua) ||
-        (numeros.length > 0 && respostaCrua.length < 30);
+      const ehNumeroSeco = Boolean(
+        calculoReducao?.valido &&
+          propostaPadrao &&
+          (camposEstruturados.ehNumeroIsolado ||
+            (camposEstruturados.reducao_bruta && !camposEstruturados.prazo && !camposEstruturados.cet))
+      );
 
-      const fontesPermitidas = [
-        pendencia.resposta,
-        pendencia.pergunta,
-        manual,
-      ];
-      if (calculoReducao) {
-        fontesPermitidas.push(
-          calculoReducao.clienteFormatado,
-          String(calculoReducao.cliente),
-          calculoReducao.empresaFormatado,
-          String(calculoReducao.empresa),
-          String(calculoReducao.valorTotal),
-          propostaPadrao
-        );
-      }
+      // Quando há cálculo de redução bruta -> líquida, a fonte autorizada para a IA é o valor líquido calculado (não o bruto), evitando misturar bruto com líquido
+      const textoBaseRedacao =
+        calculoReducao?.valido && propostaPadrao ? propostaPadrao : respostaCrua;
+      const fontesPermitidas = [textoBaseRedacao];
+      if (camposEstruturados.prazo) fontesPermitidas.push(camposEstruturados.prazo);
+      if (camposEstruturados.valor_liquido) fontesPermitidas.push(camposEstruturados.valor_liquido);
+      if (camposEstruturados.parcela) fontesPermitidas.push(camposEstruturados.parcela);
+      if (camposEstruturados.cet) fontesPermitidas.push(camposEstruturados.cet);
 
       let vaiSair;
+      let validacaoFinal = { ok: true };
+
       if (ehNumeroSeco && propostaPadrao) {
         vaiSair = propostaPadrao;
+        validacaoFinal = validarAntesDeEnviar(vaiSair, {
+          permitirNumeros: true,
+          fontesPermitidas,
+          exemplos,
+          manual,
+          memoria: lembrado,
+          nomeCliente: primeiroNomeCliente,
+          mensagemCliente: pendencia.pergunta,
+        });
       } else {
         const texto = await escreverComResposta({
           mensagemCliente: pendencia.pergunta,
-          respostaDoConsultor: pendencia.resposta,
+          respostaDoConsultor: textoBaseRedacao,
           nomeCliente: primeiroNomeCliente,
           exemplos,
           manual,
@@ -2524,13 +3560,41 @@ export function criarFluxo(supabase, userId, { observador = observadorMudo() } =
 
         if (porta.ok) {
           vaiSair = texto;
-        } else if (propostaPadrao) {
-          log.alerta(`Barrei o texto da IA (${porta.motivo}). Utilizando a proposta oficial formatada.`);
-          vaiSair = propostaPadrao;
+          validacaoFinal = porta;
         } else {
-          log.alerta(`Barrei o texto da IA (${porta.motivo}). Mandando a sua resposta como está.`);
-          vaiSair = pendencia.resposta;
+          // Valida também o fallback antes de aprovar qualquer envio!
+          const candidatoFallback = propostaPadrao || respostaCrua;
+          const portaFallback = validarAntesDeEnviar(candidatoFallback, {
+            permitirNumeros: true,
+            fontesPermitidas: [candidatoFallback],
+            exemplos,
+            manual,
+            memoria: lembrado,
+            nomeCliente: primeiroNomeCliente,
+            mensagemCliente: pendencia.pergunta,
+          });
+
+          vaiSair = candidatoFallback;
+          validacaoFinal = portaFallback;
         }
+      }
+
+      if (!validacaoFinal.ok) {
+        log.alerta(
+          `[Segurança Fila] Resposta do consultor bloqueada pelo validador (${validacaoFinal.codigo}: ${validacaoFinal.motivo}). Gravando como pendente para revisão.`
+        );
+        await supabase.from("rascunhos").insert({
+          user_id: userId,
+          id_conversa: pendencia.id_conversa,
+          texto_sugerido: vaiSair,
+          categoria: pendencia.categoria ?? "outro",
+          id_pendencia: pendencia.id ?? null,
+          status: "pendente",
+          automatico: false,
+          origem: "consultor",
+        });
+        await mudarEstagio(pendencia.id_conversa, "rascunho_pronto");
+        return;
       }
 
       await abrirRascunho({
@@ -2585,6 +3649,10 @@ export function criarFluxo(supabase, userId, { observador = observadorMudo() } =
       else log.info(`Aprendi mais um jeito seu de responder "${categoria}".`);
     },
 
+    async registrarAvisoHomologacao(conversa, texto) {
+      if (!/^5500\d{9}$/.test(conversa?.telefone ?? "") || conversa.opt_out || conversa.atender === false || conversa.so_voce) return false;
+      return abrirRascunho({ idConversa: conversa.id, texto, categoria: "informacao", origem: "bot" });
+    },
     avisarSeVoceDemorou,
     contextoDaConversa,
     mudarEstagio,

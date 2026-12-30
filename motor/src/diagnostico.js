@@ -57,37 +57,164 @@ async function checarConfig() {
   }
 }
 
+import { OpenRouterAdaptador } from "./ia/adaptadores/openrouter.js";
+import { GeminiAdaptador } from "./ia/adaptadores/gemini.js";
+import { GroqAdaptador } from "./ia/adaptadores/groq.js";
+import {
+  ehModoPilotoObrigatorio,
+  estaEmModoPiloto,
+  obterTelefonesAutorizados,
+} from "./piloto.js";
+
+function checarPiloto() {
+  titulo("Piloto controlado");
+  const obrigatorio = ehModoPilotoObrigatorio();
+  const ativo = estaEmModoPiloto();
+  const autorizados = obterTelefonesAutorizados();
+
+  if (obrigatorio && autorizados.length === 0) {
+    falha(
+      "Modo piloto obrigatório ATIVO, mas PILOTO_TELEFONES_AUTORIZADOS está vazio ou inválido",
+      "Informe pelo menos um número com DDD em motor/.env (ex.: 5562999999999) antes de iniciar o motor."
+    );
+    return false;
+  }
+
+  if (ativo) {
+    ok(
+      `Ativo (${obrigatorio ? "obrigatório fail-closed" : "allowlist"}) · ${autorizados.length} número(s) autorizado(s) com DDD`
+    );
+    ok("Campanhas em massa e encaminhamento para grupo real bloqueados");
+  } else {
+    aviso(
+      "Piloto controlado desligado (sem restrição de allowlist)",
+      "Para testes supervisionados, defina VEZ_MODO_PILOTO_OBRIGATORIO=1 e PILOTO_TELEFONES_AUTORIZADOS em motor/.env."
+    );
+  }
+  return true;
+}
+
+async function checarEvolution() {
+  titulo("Evolution API v2");
+  const url = (process.env.EVOLUTION_SERVER_URL || "http://localhost:8085").replace(/\/+$/, "");
+  const apiKey = (process.env.EVOLUTION_API_KEY || "").trim();
+
+  if (process.env.VEZ_GATEWAY && process.env.VEZ_GATEWAY !== "evolution") {
+    aviso(`Gateway configurado: ${process.env.VEZ_GATEWAY} (Evolution API ignorada)`);
+    return true;
+  }
+
+  try {
+    const r = await fetch(`${url}/`, { signal: AbortSignal.timeout(4000) });
+    if (!r.ok) {
+      falha(`Evolution API respondeu HTTP ${r.status} em ${url}`, "Verifique o container vez-evolution-api.");
+      return false;
+    }
+    ok(`Servidor respondendo em ${url}`);
+  } catch (e) {
+    falha(
+      `Evolution API offline em ${url} (${e.message})`,
+      "Suba os containers com: docker compose --env-file .env.evolution up -d"
+    );
+    return false;
+  }
+
+  if (!apiKey) {
+    falha("EVOLUTION_API_KEY não configurada", "Preencha EVOLUTION_API_KEY em motor/.env e .env.evolution.");
+    return false;
+  }
+
+  try {
+    const rAuth = await fetch(`${url}/instance/fetchInstances`, {
+      headers: { apikey: apiKey },
+      signal: AbortSignal.timeout(4000),
+    });
+    if (rAuth.ok) {
+      const lista = await rAuth.json().catch(() => []);
+      ok(`Autenticação apikey válida (${Array.isArray(lista) ? lista.length : 0} instância(s))`);
+      return true;
+    }
+    falha(`Evolution API recusou apikey (HTTP ${rAuth.status})`, "Alinhe EVOLUTION_API_KEY entre motor/.env e .env.evolution.");
+    return false;
+  } catch (e) {
+    falha(`Erro ao autenticar na Evolution API: ${e.message}`);
+    return false;
+  }
+}
+
 async function checarIa() {
   titulo("Inteligência artificial");
 
-  if (!(await ollamaVivo())) {
-    falha(
-      `Ollama não responde em ${enderecoDoOllama}`,
-      "Abra o aplicativo do Ollama. Sem ele, TUDO vai para a Fila."
-    );
-    return false;
-  }
-  ok(`Ollama de pé em ${enderecoDoOllama}`);
+  let algumAtivo = false;
 
-  if (!(await modeloDisponivel())) {
-    falha(`Modelo ${modeloEmUso} não foi baixado`, `Rode: ollama pull ${modeloEmUso}`);
-    return false;
-  }
-  ok(`Modelo ${modeloEmUso} pronto`);
-
-  const segundos = await aquecer();
-  if (segundos === null) {
-    aviso("não consegui carregar o modelo na memória", "a máquina pode estar sem RAM livre");
-  } else if (segundos > 25) {
-    aviso(
-      `carregar o modelo levou ${segundos}s — esta máquina é lenta para 3B`,
-      `considere um modelo menor: OLLAMA_MODELO=llama3.2:1b`
-    );
+  // 1. Gemini
+  const adaptadorGemini = new GeminiAdaptador();
+  if (adaptadorGemini.estaConfigurado()) {
+    const onlineGemini = await adaptadorGemini.estaOnline();
+    if (onlineGemini) {
+      algumAtivo = true;
+      ok(`Gemini ativo (modelo: ${adaptadorGemini.modeloPadrao})`);
+    } else {
+      aviso("Gemini configurado, mas não respondeu ao teste de conectividade");
+    }
   } else {
-    ok(`Modelo carregado na memória em ${segundos}s`);
+    aviso("Gemini não configurado (GEMINI_API_KEY ausente)");
   }
 
-  return true;
+  // 2. Groq
+  const adaptadorGroq = new GroqAdaptador();
+  if (adaptadorGroq.estaConfigurado()) {
+    const onlineGroq = await adaptadorGroq.estaOnline();
+    if (onlineGroq) {
+      algumAtivo = true;
+      ok(`Groq ativo (modelo: ${adaptadorGroq.modeloPadrao})`);
+    } else {
+      aviso("Groq configurado, mas chave foi recusada ou indisponível", "Verifique/renove GROQ_API_KEY em motor/.env.");
+    }
+  }
+
+  // 3. OpenRouter
+  const adaptadorOpenRouter = new OpenRouterAdaptador();
+  if (adaptadorOpenRouter.estaConfigurado()) {
+    const diag = await adaptadorOpenRouter.diagnosticar();
+    if (diag.ok) {
+      algumAtivo = true;
+      ok(`OpenRouter conectado (modelo: ${diag.modeloEfetivo}, latência: ${diag.latenciaMs}ms)`);
+    } else if (diag.motivo === "saldo_esgotado" || diag.motivo === "saldo_insuficiente") {
+      aviso("OpenRouter sem créditos pagos (mantido como opcional)", diag.detalhe);
+    } else if (diag.motivo === "autenticacao_invalida") {
+      aviso("OpenRouter: chave inválida ou não autorizada", diag.detalhe);
+    } else {
+      aviso(`OpenRouter: Alerta (${diag.motivo})`, diag.detalhe);
+    }
+  }
+
+  // 4. Fallback Local Independente: Ollama
+  const ollamaOnline = await ollamaVivo();
+  if (!ollamaOnline) {
+    if (algumAtivo) {
+      aviso(
+        `Ollama local não responde em ${enderecoDoOllama} (Contingência offline inativa; nuvem ativa)`,
+        "Inicie o Ollama se desejar contingência local independente."
+      );
+    } else {
+      falha(
+        `Nenhum provedor de IA operacional (Ollama offline em ${enderecoDoOllama})`,
+        "Inicie o Ollama ou configure GEMINI_API_KEY / GROQ_API_KEY. Sem IA, tudo vai para a Fila."
+      );
+      return false;
+    }
+  } else {
+    ok(`Ollama local pronto em ${enderecoDoOllama}`);
+    if (await modeloDisponivel()) {
+      algumAtivo = true;
+      ok(`Modelo local ${modeloEmUso} pronto`);
+    } else {
+      aviso(`Modelo local ${modeloEmUso} não foi baixado`, `Rode: ollama pull ${modeloEmUso}`);
+    }
+  }
+
+  return algumAtivo;
 }
 
 async function checarBanco(ambiente) {
@@ -229,6 +356,8 @@ async function principal() {
   console.log("\nvez · diagnóstico\n" + "─".repeat(40));
 
   const ambiente = await checarConfig();
+  checarPiloto();
+  await checarEvolution();
   const temIa = await checarIa();
   if (ambiente) await checarBanco(ambiente);
   await checarRegraDeOuro(temIa);

@@ -27,7 +27,7 @@
 */
 
 /* Sem acento e em minúscula: "benefício" e "beneficio" têm que casar igual. */
-function simplificar(texto) {
+export function simplificar(texto) {
   return String(texto ?? "")
     .toLowerCase()
     .normalize("NFD")
@@ -132,7 +132,8 @@ const APRESENTACOES = [
   /\bme chamo\s+([a-zà-ÿ]+)/i,
   /\bmeu nome (?:e|é)\s+([a-zà-ÿ]+)/i,
   /\baqui (?:e|é)\s+(?:o|a)\s+([a-zà-ÿ]+)/i,
-  /\b(?:sou|eh|e)\s+(?:o|a)\s+([a-zà-ÿ]+)\b/i,
+  /\bsou\s+(?:o|a)\s+([a-zà-ÿ]+)\b/i,
+  /^\s*(?:é|eh)\s+(?:o|a)\s+([a-zà-ÿ]+)\b/i,
 ];
 
 /*
@@ -144,7 +145,13 @@ const NAO_E_NOME = new Set([
   "servidora", "militar", "professor", "professora", "beneficiario", "mesmo",
   "proprio", "propria", "responsavel", "filho", "filha", "esposo", "esposa",
   "irmao", "irma", "neto", "neta", "sobrinho", "sobrinha", "pai", "mae",
+  "usuario", "usuaria", "desconhecido", "desconhecida", "saldo", "parcela",
+  "contato", "undefined", "null",
 ]);
+
+export function primeiroNomeValido(palavra) {
+  return /^\p{L}{2,}(?:[-’']\p{L}+)*$/u.test(palavra ?? "") && !NAO_E_NOME.has(simplificar(palavra));
+}
 
 export function nomeDe(texto) {
   for (const padrao of APRESENTACOES) {
@@ -153,7 +160,7 @@ export function nomeDe(texto) {
 
     const bruto = m[1].trim();
     if (bruto.length < 3) continue;
-    if (NAO_E_NOME.has(simplificar(bruto))) continue;
+    if (!primeiroNomeValido(bruto)) continue;
 
     return bruto.charAt(0).toUpperCase() + bruto.slice(1).toLowerCase();
   }

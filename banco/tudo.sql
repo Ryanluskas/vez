@@ -85,7 +85,8 @@ create table if not exists public.rascunhos (
   texto_sugerido text not null,
   status         text not null default 'pendente'
                    check (status in ('pendente','aprovado','descartado')),
-  criado_em      timestamptz not null default now()
+  criado_em      timestamptz not null default now(),
+  atualizado_em  timestamptz not null default now()
 );
 
 create index if not exists rascunhos_pendentes
@@ -1836,6 +1837,7 @@ alter table public.conversas
     'novo',
     'conversando',
     'aguardando_documentos',
+    'documentos_recebidos',
     'aguardando_simulacao',
     'aguardando_digitacao',
     'concluido',

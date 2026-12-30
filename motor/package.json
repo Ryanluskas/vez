@@ -8,7 +8,12 @@
     "start": "node src/index.js",
     "diagnostico": "node src/diagnostico.js",
     "simular": "node src/simulacao/rodar.js",
-    "test": "node --test test/*.test.js",
+    "lab": "node src/lab/cli.js",
+    "lab:100": "node src/lab/cli.js --cenarios=100 --turnos=15",
+    "lab:llm": "node --env-file=.env src/lab/cli.js --modo=llm --permitir-api --modelo=openrouter/auto --cenarios=5 --turnos=4",
+    "lab:painel": "node src/lab/cli.js --painel",
+    "lab:test": "node --test test/vez_lab.test.js",
+    "test": "node --test --test-concurrency=1 test/*.test.js",
     "e2e": "node src/e2e/conversa.js",
     "e2e:banco": "node src/e2e/estado-do-banco.js",
     "e2e:queda": "node src/e2e/queda.js",
@@ -23,6 +28,7 @@
   "dependencies": {
     "@supabase/supabase-js": "^2.112.2",
     "dotenv": "^17.2.4",
+    "pg": "^8.23.1",
     "playwright-core": "^1.64.1",
     "qrcode": "^1.5.4",
     "whatsapp-web.js": "^1.34.1"

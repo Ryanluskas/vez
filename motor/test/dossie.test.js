@@ -110,7 +110,7 @@ test("extracao e conferencia cruzada validam consistência entre documentos", ()
 });
 
 test("montarTextoCorrentistaSantander aplica divisão determinística da Capital Cred", () => {
-  // Redução abaixo de R$ 8.000: 62% cliente / 38% empresa
+  // Refinanciamento 60/40 abaixo do valor de referência histórico
   const texto1 = montarTextoCorrentistaSantander({
     codigoOperacao: "VEZ-2026-000154",
     dados: {
@@ -126,18 +126,18 @@ test("montarTextoCorrentistaSantander aplica divisão determinística da Capital
 
   assert.ok(texto1.includes("VEZ-2026-000154"));
   assert.ok(texto1.includes("SEBASTIÃO DIAS"));
-  assert.ok(texto1.includes("R$ 3.720,00 (62%)"));
-  assert.ok(texto1.includes("R$ 2.280,00 (38%)"));
-  assert.ok(texto1.includes("1,40% a.m."));
-  assert.ok(texto1.includes("120 meses"));
+  assert.ok(texto1.includes("R$ 3.600,00 (60%)"));
+  assert.ok(texto1.includes("R$ 2.400,00 (40%)"));
+  assert.ok(texto1.includes("TAXA DA PROPOSTA: A CONFIRMAR"));
+  assert.ok(texto1.includes("PRAZO REFIN: A CONFIRMAR"));
 
-  // Redução a partir de R$ 8.000: 50% cliente / 50% empresa
+  // A mesma regra vale para valores maiores
   const texto2 = montarTextoCorrentistaSantander({
     codigoOperacao: "VEZ-2026-000155",
     dados: { nome: "LÚCIA MARTINS" },
     valorReducao: 10000,
   });
-  assert.ok(texto2.includes("R$ 5.000,00 (50%)"));
+  assert.ok(texto2.includes("R$ 6.000,00 (60%)"));
 });
 
 test("aprovação estrita bloqueia envio ao grupo sem autorização humana expressa", async () => {

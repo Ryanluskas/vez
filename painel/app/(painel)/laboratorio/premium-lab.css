@@ -1,0 +1,59 @@
+/* O Lab compartilha a paleta do painel. Os dados e a navegação do relatório são os existentes. */
+.vez-lab { container-type: inline-size; }
+.vez-lab > div {
+  box-sizing: border-box;
+  max-width: 83rem;
+  margin-inline: auto;
+  padding: clamp(.85rem, 2.6vw, 2rem);
+  user-select: text;
+}
+.vez-lab > div > header,
+.vez-lab > div > div:first-child { padding-bottom: .85rem; }
+.vez-lab h1 { font-family: var(--fonte-display), system-ui, sans-serif; font-size: clamp(1.48rem, 2.8vw, 2.15rem); line-height: 1.18; letter-spacing: -.048em; }
+.vez-lab h2, .vez-lab h3 { letter-spacing: -.024em; }
+.vez-lab [class~="rounded-2xl"][class~="border"] { border-radius: 12px; box-shadow: var(--vez-sombra); }
+.vez-lab [class~="grid-cols-2"][class~="md:grid-cols-4"] { gap: .65rem; }
+.vez-lab [class~="md:grid-cols-4"] > div { min-width: 0; padding: clamp(.68rem, 1.65vw, 1.13rem); }
+.vez-lab [class~="md:grid-cols-4"] svg { flex: none; }
+.vez-lab [class~="md:grid-cols-4"] [class~="text-[28px]"] { font-size: clamp(1.45rem, 2.9vw, 2rem); font-variant-numeric: tabular-nums; }
+.vez-lab [class~="lg:grid-cols-12"] { grid-template-columns: minmax(0, 1fr); gap: .8rem; }
+.vez-lab [class~="lg:grid-cols-12"] > div { grid-column: auto; min-width: 0; padding: clamp(.7rem, 1.65vw, 1.15rem); }
+.vez-lab [class~="lg:col-span-7"] > div:has(> button + button) { flex-wrap: wrap; }
+.vez-lab [class~="lg:col-span-7"] > div:has(> button + button) button { border-radius: 7px; min-height: 2.25rem; }
+.vez-lab [class~="max-h-[620px]"] { scrollbar-width: thin; }
+.vez-lab [class~="max-h-[620px]"] button { cursor: pointer; border-radius: 8px; }
+.vez-lab [class~="max-h-[620px]"] button:focus-visible { outline-offset: -3px; }
+.vez-lab button, .vez-lab select { cursor: pointer; }
+.vez-lab select { min-width: 0; min-height: 2.25rem; }
+.vez-lab button { transition-property: color, background-color, border-color, transform; }
+.vez-lab button:active { transform: scale(.985); }
+.vez-lab [class*="text-amber-400"], .vez-lab [class*="text-amber-300"], .vez-lab [class*="text-amber-200"] { color: var(--v-atencao); }
+.vez-lab [class~="text-blue-400"] { color: var(--v-frio); }
+.vez-lab [class~="bg-[#0b141a]"] { background: var(--v-fundo); overflow-wrap: anywhere; }
+.vez-lab [class~="bg-[#182229]"] { background: var(--v-sup2); border-color: var(--v-fio); }
+.vez-lab [class~="bg-[#202c33]"] { background: var(--vez-mensagem-recebida); color: var(--v-texto); }
+.vez-lab [class~="bg-[#005c4b]"] { background: var(--vez-mensagem-enviada); color: var(--v-texto); }
+.vez-lab [class~="text-zinc-400"], .vez-lab [class~="text-zinc-500"], .vez-lab [class~="text-emerald-300"] { color: var(--v-texto3); }
+.vez-lab [class~="h-2"][class~="overflow-hidden"] > div { transform-origin: left center; transition: none; }
+.vez-lab [class~="lg:col-span-7"] [class~="font-mono"] { overflow-wrap: anywhere; }
+@container (min-width: 51rem) {
+  .vez-lab [class~="lg:grid-cols-12"] { grid-template-columns: minmax(0, .88fr) minmax(0, 1.35fr); }
+}
+@container (max-width: 43rem) {
+  .vez-lab [class~="max-h-[620px]"] { max-height: 17rem; }
+}
+@container (max-width: 30rem) {
+  .vez-lab > div { padding-inline: .8rem; }
+  .vez-lab > div > div:first-child > div:first-child > div:first-child { flex-wrap: wrap; }
+  .vez-lab [class~="lg:col-span-7"] > div:has(> button + button) button { min-height: 2.75rem; }
+  .vez-lab [class~="grid-cols-3"] > div { min-width: 0; padding-inline: .35rem; }
+  .vez-lab [class~="bg-[#0b141a]"] { padding: .65rem; }
+}
+@keyframes vez-lab-barra { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@media (prefers-reduced-motion: no-preference) {
+  .vez-lab [class~="h-2"][class~="overflow-hidden"] > div { animation: vez-lab-barra 500ms var(--vez-entrada) both; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vez-lab button { transition: none; }
+  .vez-lab button:active { transform: none; }
+}

@@ -123,12 +123,12 @@ test("uma resposta boa zera o disjuntor", async () => {
 });
 
 test("o disjuntor reabre a porta depois do descanso", async () => {
-  const d = disjuntor("Serviço", { falhasParaAbrir: 1, descansoMs: 30 });
+  const d = disjuntor("Serviço", { falhasParaAbrir: 1, descansoMs: 100 });
 
   await d.rodar(async () => { throw new Error("ECONNREFUSED"); }, { tentativas: 1, silencioso: true });
   assert.equal(d.aberto, true);
 
-  await new Promise((r) => setTimeout(r, 40));
+  await new Promise((r) => setTimeout(r, 120));
   assert.equal(d.aberto, false, "ficou fechado pra sempre");
 
   const r = await d.rodar(async () => "ok", { silencioso: true });

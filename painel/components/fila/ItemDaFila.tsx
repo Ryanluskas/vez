@@ -1,19 +1,16 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { cn } from "@/lib/cn";
-import { Responder } from "./Responder";
+import { useEffect, useId, useState } from "react";
+import { ChevronDown, Clock, ShieldAlert } from "lucide-react";
 import type { Atalho } from "@/lib/tipos";
-import { AppleBadge } from "@/components/ui/apple/AppleBadge";
-import {
-  formatarEspera,
-  temperaturaDaEspera,
-  NOME_DA_TEMPERATURA,
-} from "./espera";
-import { Clock, Phone, ChevronDown, HelpCircle, ShieldAlert } from "lucide-react";
+import { LinkDiscreto } from "@/components/premium/Primitivos";
+import { Responder } from "./Responder";
+import { nomeDaCategoria } from "./categorias";
+import { formatarEspera, temperaturaDaEspera, NOME_DA_TEMPERATURA } from "./espera";
 
 export type ItemDaFilaProps = {
   id: string;
+  conversaId?: string | null;
   criadoEm: string;
   agoraServidor: string;
   nome: string;
@@ -25,139 +22,54 @@ export type ItemDaFilaProps = {
   atalhos: Atalho[];
 };
 
-const ROTULO_DA_CATEGORIA: Record<string, string> = {
-  valor: "Simulação de Valor",
-  prazo: "Prazo & Parcelas",
-  documentos: "Envio de Documentos",
-  status: "Andamento de Proposta",
-  saudacao: "Atendimento Geral",
-  horario: "Horário Comercial",
-  outro: "Consulta Específica",
-};
-
 export function ItemDaFila({
-  id,
-  criadoEm,
-  agoraServidor,
-  nome,
-  telefone,
-  pergunta,
-  contexto,
-  motivo,
-  categoria,
-  atalhos,
+  id, conversaId, criadoEm, agoraServidor, nome, telefone, pergunta, contexto, motivo, categoria, atalhos,
 }: ItemDaFilaProps) {
   const inicio = new Date(criadoEm).getTime();
-  const [esperaMs, setEsperaMs] = useState(
-    () => new Date(agoraServidor).getTime() - inicio
-  );
-  const [expandirContexto, setExpandirContexto] = useState(false);
+  const [esperaMs, setEsperaMs] = useState(() => new Date(agoraServidor).getTime() - inicio);
+  const [expandido, setExpandido] = useState(false);
+  const contextoId = useId();
 
   useEffect(() => {
     const marcar = () => setEsperaMs(Date.now() - inicio);
     marcar();
-    const relogio = setInterval(marcar, 1000);
-    return () => clearInterval(relogio);
+    const relogio = window.setInterval(marcar, 1000);
+    return () => window.clearInterval(relogio);
   }, [inicio]);
 
   const temperatura = temperaturaDaEspera(esperaMs);
-
-  const variantBadge =
-    temperatura === "nova"
-      ? "success"
-      : temperatura === "esperando"
-      ? "warning"
-      : "destructive";
-
+  const iniciais = nome.trim().split(/\s+/).slice(0, 2).map((parte) => parte[0]).join("").toUpperCase();
   return (
-    <article className="rounded-2xl border border-fio bg-sup/60 backdrop-blur-xl p-5 space-y-4 transition-all hover:border-fio-forte shadow-sm">
-      {/* Header do Item: Nome, Telefone, Categoria e Cronômetro de Espera */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-fio/60">
-        <div className="flex items-center gap-2.5 flex-wrap">
-          <span className="font-display text-[16px] font-semibold text-texto tracking-tight">
-            {nome}
-          </span>
-          <span className="font-mono text-[12px] text-texto3 flex items-center gap-1">
-            <Phone className="h-3 w-3" />
-            {telefone}
-          </span>
-
-          {categoria ? (
-            <AppleBadge variant="outline">
-              {ROTULO_DA_CATEGORIA[categoria] ?? categoria}
-            </AppleBadge>
-          ) : null}
+    <article className="vez-surface vez-fila-card">
+      <header className="vez-fila-card-head">
+        <div className="vez-fila-person">
+          <span className="vez-avatar" aria-hidden="true">{iniciais || "?"}</span>
+          <div><h2>{nome}</h2>{telefone && <p className="num">{telefone}</p>}</div>
         </div>
-
-        <div className="flex items-center gap-2">
-          <AppleBadge variant={variantBadge} dot>
-            <span className="flex items-center gap-1 font-mono num">
-              <Clock className="h-3 w-3" />
-              {formatarEspera(esperaMs)} · {NOME_DA_TEMPERATURA[temperatura]}
-            </span>
-          </AppleBadge>
-        </div>
-      </div>
-
-      {/* Pergunta do Cliente */}
-      <div className="space-y-1.5">
-        <div className="flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-wider text-texto3">
-          <HelpCircle className="h-3.5 w-3.5 text-jade" />
-          <span>Pergunta do Cliente</span>
-        </div>
-        <p className="text-[15px] font-normal leading-relaxed text-texto bg-sup2/40 p-3.5 rounded-xl border border-fio/40">
-          &quot;{pergunta}&quot;
-        </p>
-      </div>
-
-      {/* Motivo do Bloqueio Determinístico */}
-      {motivo ? (
-        <div className="flex items-center gap-2 text-[12px] text-texto2 bg-morno/10 border border-morno/20 px-3 py-1.5 rounded-xl">
-          <ShieldAlert className="h-3.5 w-3.5 text-morno shrink-0" />
-          <span>
-            Congelado pela barreira financeira: <strong>{motivo}</strong>.
+        <div className="vez-fila-card-meta">
+          {categoria && <span className="vez-count-chip">{nomeDaCategoria(categoria)}</span>}
+          <span className="vez-count-chip vez-fila-espera num" data-temperatura={temperatura}>
+            <Clock size={14} aria-hidden="true" /> {formatarEspera(esperaMs)} · {NOME_DA_TEMPERATURA[temperatura]}
           </span>
         </div>
-      ) : null}
+      </header>
+      <blockquote className="vez-fila-question">{pergunta}</blockquote>
+      {motivo && <div className="vez-inline-notice"><ShieldAlert size={15} aria-hidden="true" /><span>{motivo}</span></div>}
 
-      {/* Histórico Anterior Expansível */}
-      {contexto ? (
-        <div className="pt-1">
-          <button
-            type="button"
-            onClick={() => setExpandirContexto(!expandirContexto)}
-            className="flex items-center gap-1.5 text-[12px] text-texto3 hover:text-texto transition-colors cursor-pointer"
-          >
-            <ChevronDown
-              className={cn(
-                "h-3.5 w-3.5 transition-transform duration-200",
-                expandirContexto && "rotate-180"
-              )}
-            />
-            <span>
-              {expandirContexto
-                ? "Ocultar histórico da conversa"
-                : "Ver histórico das últimas mensagens"}
-            </span>
-          </button>
-
-          {expandirContexto && (
-            <pre className="mt-2.5 whitespace-pre-wrap rounded-xl border border-fio bg-sup p-3 font-sans text-[12px] leading-relaxed text-texto2 max-h-48 overflow-y-auto">
-              {contexto}
-            </pre>
+      {(contexto || conversaId) && (
+        <div className="vez-fila-quick">
+          {contexto && (
+            <button type="button" className="vez-link-discreto" aria-expanded={expandido} aria-controls={contextoId}
+              onClick={() => setExpandido(!expandido)}>
+              <ChevronDown size={16} aria-hidden="true" /> {expandido ? "Ocultar histórico" : "Ver histórico"}
+            </button>
           )}
+          {conversaId && <LinkDiscreto href={"/conversas?id=" + encodeURIComponent(conversaId)}>Abrir conversa</LinkDiscreto>}
         </div>
-      ) : null}
-
-      {/* Caixa de Resposta Humana Integrada */}
-      <div className="pt-2 border-t border-fio/60">
-        <Responder
-          idPendencia={id}
-          atalhos={atalhos}
-          categoria={categoria}
-          nomeCliente={nome}
-          perguntaCliente={pergunta}
-        />
+      )}
+      {contexto && <pre id={contextoId} className="vez-fila-contexto" hidden={!expandido}>{contexto}</pre>}
+      <div className="vez-fila-responder">
+        <Responder idPendencia={id} atalhos={atalhos} categoria={categoria} nomeCliente={nome} perguntaCliente={pergunta} />
       </div>
     </article>
   );

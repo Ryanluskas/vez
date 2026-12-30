@@ -1,116 +1,86 @@
 import { REQUISITOS } from "./requisitos.js";
 import { primeiroNome } from "./abordagem.js";
 import { checarGatilhos } from "./gatilhos.js";
+import {
+  apresentacaoAssistente,
+  escolherVariacaoNaoRepetida,
+  vocativoNatural,
+} from "./comercial/personalidade.js";
+import { higienizarVocativoETexto, nomeConfirmadoSeguro } from "./comercial/adaptacao_comunicacao.js";
 
 /*
   ============================================================================
-  O QUE O BOT SABE RESPONDER SEM IA NENHUMA
+  O QUE O BOT SABE RESPONDER SEM IA NENHUMA (ESTILO DO RYAN / CAPITALCRED)
 
-  Classificar e gerar são coisas diferentes, e o código já resolve a primeira
-  na maioria dos casos. Este arquivo resolve a segunda nos casos em que a
-  resposta certa não depende de interpretar nada.
-
-  POR QUE ISSO É SOBRE CONFIABILIDADE, NÃO SOBRE VELOCIDADE
-
-  Medido: a geração falha. Ollama fora do ar, tempo estourado, modelo
-  devolvendo texto que o validador recusa. Quando isso acontecia, a conversa
-  ia pra Fila e o cliente ficava em SILÊNCIO até um humano aparecer — ele
-  mandou "bom dia" e não recebeu nada.
-
-  Uma saudação não precisa de modelo de linguagem. Um "recebi seu documento"
-  também não. Escrever essas frases à mão custa nada e tira a parte mais
-  frágil do caminho da parte mais comum do atendimento.
-
-  A LINHA QUE NÃO SE CRUZA
-
-  Nenhuma resposta aqui tem número, e nenhuma promete nada. Elas são
-  cumprimento, confirmação e pedido — as três coisas que um consultor diz
-  sem precisar consultar o sistema.
-
-  Toda saída daqui passa pelo `checarGatilhos` antes de existir: se alguma
-  frase que eu escrevi soar como dinheiro, ela não sai. Escrevi todas e
-  ainda assim confiro — texto sofre edição, e a edição de amanhã não vai
-  lembrar desta regra.
+  Todas as respostas abaixo usam múltiplas variações naturais e passam pelo
+  `escolherVariacaoNaoRepetida` para impedir repetição literal na conversa.
+  Nenhuma resposta determinística aqui contém dígitos (exceto
+  `formalizacaoCompleta`, que reproduz exclusivamente valores já validados
+  na simulação do consultor).
   ============================================================================
 */
 
-/*
-  Só o primeiro nome, sempre.
+const nomeVendedor = () => (process.env.VEZ_NOME_VENDEDOR || "Ryan").trim();
+const modoVendedorDireto = () => process.env.VEZ_PERSONA_VENDEDOR === "1";
 
-  O nome que chega até aqui é o do contato do WhatsApp, e vem inteiro:
-  "Ademar Elleres". "Ademar Elleres, recebi seus documentos" não é como
-  ninguém escreve pra alguém que conhece — é como um sistema escreve. E o
-  produto inteiro depende do cliente achar que tem gente do outro lado.
-*/
 function comNome(nome, frase) {
-  const curto = primeiroNome(nome);
-  return curto ? `${curto}, ${frase.charAt(0).toLowerCase()}${frase.slice(1)}` : frase;
+  const curto = nomeConfirmadoSeguro(primeiroNome(nome));
+  const saida = curto ? `${curto}, ${frase.charAt(0).toLowerCase()}${frase.slice(1)}` : frase;
+  return higienizarVocativoETexto(saida, curto);
 }
 
-/* Varia pra não parecer robô repetindo a mesma linha o dia inteiro. */
-function umaDelas(lista, semente = Date.now()) {
-  return lista[Math.abs(semente) % lista.length];
+function umaDelas(lista, semente = Date.now(), historicoBot = []) {
+  return escolherVariacaoNaoRepetida(lista, historicoBot, semente);
 }
 
 /* ------------------------------------------------------------------
    Saudação
 ------------------------------------------------------------------ */
 
-/*
-  O nome entra DENTRO da saudação, não antes dela.
-
-  "Ademar, oi! Tudo bem?" não é como ninguém escreve. "Oi Ademar! Tudo
-  bem?" é. A vírgula-vocativa funciona pra afirmação ("Ademar, recebi seus
-  documentos") e soa mecânica pro cumprimento — daí o {nome} no meio.
-
-  E são DUAS frases, não três. "Oi! Tudo bem? Me conta o que você precisa."
-  é uma abertura de atendente de call center: cumprimenta, pergunta como
-  vai, e já emite o convite formal. Consultor manda "Oi Ademar! Tudo bem?"
-  e espera — o cliente diz o que quer sem precisar ser convidado.
-*/
 const SAUDACOES = [
   "Oi{nome}! Tudo bem?",
-  "Oi{nome}, tudo bom?",
-  "Opa{nome}! Tudo certo?",
+  "Oi{nome}, tudo bom? Em que posso te ajudar?",
+  "Opa{nome}! Tudo certo por aí?",
 ];
 
 const AGRADECIMENTOS = [
-  "Imagina{nome}! Qualquer coisa é só chamar.",
-  "Por nada{nome}! Precisando, me chama.",
-  "Tranquilo{nome}! Qualquer dúvida é só falar.",
+  "Imagina{nome}! Qualquer coisa é só chamar :)",
+  "Por nada{nome}! Precisando, me chama que te ajudo!",
+  "Tranquilo{nome}! Se ficar qualquer dúvida, tô por aqui.",
 ];
 
 const ELE_AGRADECEU = /\b(?:obrigad[oa]|vlw|valeu|agradec|show|ótimo|otimo|perfeito|legal|beleza|blz|ok|entendi|certo)\b/i;
 
-export function saudacao(mensagemCliente, nomeCliente, semente) {
+export function saudacao(mensagemCliente, nomeCliente, semente, historicoBot = []) {
   const lista = ELE_AGRADECEU.test(mensagemCliente ?? "") ? AGRADECIMENTOS : SAUDACOES;
   const curto = primeiroNome(nomeCliente);
-  return umaDelas(lista, semente).replace("{nome}", curto ? ` ${curto}` : "");
+  return umaDelas(lista, semente, historicoBot).replace("{nome}", curto ? ` ${curto}` : "");
 }
 
 /* ------------------------------------------------------------------
    Documento recebido
 ------------------------------------------------------------------ */
 
-/*
-  Chegou arquivo. O consultor responde na hora, mesmo sem ter olhado —
-  cliente que manda documento e não recebe nem um "recebi" acha que sumiu.
-*/
-export function documentoRecebido(nomeCliente, aindaFalta = []) {
+export function documentoRecebido(nomeCliente, aindaFalta = [], historicoBot = []) {
   const falta = Array.isArray(aindaFalta) ? aindaFalta : [];
 
   if (falta.length === 0) {
-    return comNome(
-      nomeCliente,
-      "Beleza, recebi aqui. Vou validar com o gerente agora e já te aviso."
-    );
+    const opcoes = [
+      "Recebi tudo aqui :) Vou conferir com o gerente e te aviso.",
+      "Beleza, recebi aqui! Vou conferir certinho com o gerente e te mantenho informado de tudo.",
+    ];
+    return comNome(nomeCliente, umaDelas(opcoes, Date.now(), historicoBot));
   }
 
   const nomes = falta.map((c) => REQUISITOS[c]?.rotulo ?? c);
   const lista =
     nomes.length === 1 ? nomes[0] : `${nomes.slice(0, -1).join(", ")} e ${nomes.at(-1)}`;
 
-  return comNome(nomeCliente, `Recebi, obrigado! Ainda falta ${lista} pra eu conseguir seguir.`);
+  const opcoes = [
+    `Recebi, obrigado! Ainda falta ${lista} pra seguir.`,
+    `Esse já chegou aqui! Pra encaminhar, ainda falta ${lista}.`,
+  ];
+  return comNome(nomeCliente, umaDelas(opcoes, Date.now(), historicoBot));
 }
 
 /* ------------------------------------------------------------------
@@ -121,11 +91,6 @@ const COMO_CHAMAR = {
   convenio: { inss: "aposentado/pensionista do INSS", servidor: "servidor público", militar: "militar" },
 };
 
-/*
-  O cliente disse alguma coisa sobre ele e o bot guardou. Confirmar em voz
-  alta é o que faz a memória VALER pro cliente: ele percebe que foi ouvido,
-  e não repete a informação na mensagem seguinte.
-*/
 export function informacaoRecebida(fatos, nomeCliente) {
   const partes = [];
 
@@ -143,20 +108,6 @@ export function informacaoRecebida(fatos, nomeCliente) {
    Pedido do que falta
 ------------------------------------------------------------------ */
 
-/*
-  O texto já vem montado de `requisitos.js`, que é código. Aqui só coloca o
-  nome e a pontuação.
-
-  Tinha um embrulho — "Pra eu conseguir te responder, X. Pode ser?" — e ele
-  fazia duas coisas ruins. A primeira era visível: o pedido do convênio já
-  termina em interrogação, então a frase saía "...servidor público?. Pode
-  ser?", com a pontuação dobrada.
-
-  A segunda era o embrulho em si. Consultor não justifica o pedido nem pede
-  licença pra fazê-lo; ele pergunta. "Ademar, me manda seu contracheque
-  atualizado." é a mensagem. O resto era enchimento que só fazia a frase
-  passar de cem caracteres.
-*/
 export function pedirOQueFalta(pedido, nomeCliente) {
   const texto = pedido?.texto?.trim();
   if (!texto) return null;
@@ -168,41 +119,10 @@ export function pedirOQueFalta(pedido, nomeCliente) {
    O aviso de que alguém vai olhar
 ------------------------------------------------------------------ */
 
-/*
-  A resposta mais importante do arquivo, e a mais simples.
-
-  Quando nada pôde ser respondido — nem por IA, nem por regra — o caso vai
-  pra Fila. Antes disso, o cliente recebia SILÊNCIO até o consultor abrir o
-  painel. Ele mandou uma pergunta e não recebeu nem sinal de vida.
-
-  Isto não responde a pergunta. Não promete valor, não promete prazo, não
-  diz "vai dar certo". Só diz que a mensagem chegou e que alguém vai
-  responder — que é exatamente o que é verdade.
-*/
-/*
-  A ordem é FIXA e o índice é a CONTAGEM, não sorteio.
-
-  Achado numa conversa real: o cliente recebeu "Vou dar uma olhada e te
-  respondo em seguida." três vezes — 22:22, 22:23, 22:25 — e respondeu
-  "Mas você só fala isso?". Ele estava certo.
-
-  A causa era `umaDelas(lista, Date.now())`. Duas coisas erradas nisso.
-  A pequena: `Date.now() % 3` colide sempre que o intervalo é múltiplo
-  de 3ms, e um minuto (60000ms) é. A grande: mesmo com sorteio perfeito,
-  uma em cada três repetiria — sorteio não garante variação, garante que
-  às vezes varia.
-
-  A contagem garante. E a terceira frase reconhece a espera em vez de
-  fingir que é a primeira vez, porque na terceira já não é.
-
-  Devolve null quando acabam. Isso NÃO é o cliente ficando no vácuo: ele
-  já foi avisado três vezes e o caso já está na Fila. Um quarto aviso
-  idêntico não informa nada — só prova que não tem ninguém lendo.
-*/
 const VOU_VERIFICAR = [
-  "Vou confirmar isso certinho e já te retorno.",
-  "Deixa eu conferir aqui e já te falo.",
-  "Ainda estou confirmando isso, assim que eu tiver te falo.",
+  "Deixa eu conferir essa informação pra você e já te retorno.",
+  "Vou verificar certinho aqui e já te falo.",
+  "Ainda tô confirmando isso aqui, vou te mantendo informado.",
 ];
 
 export function vouVerificar(nomeCliente, quantosAvisosJaMandei = 0) {
@@ -210,7 +130,6 @@ export function vouVerificar(nomeCliente, quantosAvisosJaMandei = 0) {
   return frase ? comNome(nomeCliente, frase) : null;
 }
 
-/* Este texto é um dos meus avisos? Serve pra contar quantos já saíram. */
 export function ehAvisoDeQueVaiVerificar(texto) {
   const t = String(texto ?? "").toLowerCase();
   return (
@@ -218,6 +137,7 @@ export function ehAvisoDeQueVaiVerificar(texto) {
     t.includes("vou fazer uma simulação") ||
     t.includes("já te passo as condições") ||
     t.includes("vou confirmar isso") ||
+    t.includes("vou verificar isso") ||
     t.includes("já te retorno") ||
     t.includes("já te falo")
   );
@@ -227,19 +147,9 @@ export function ehAvisoDeQueVaiVerificar(texto) {
    "Mas você nem pediu isso"
 ------------------------------------------------------------------ */
 
-/*
-  Isto é correção, não pergunta.
-
-  O bot pediu documento numa etapa em que documento não era o assunto, e o
-  cliente reclamou — com razão. Repetir o pedido depois disso é a pior
-  resposta possível: confirma que ninguém está lendo.
-
-  Um consultor de verdade recua: "você tem razão, me adiantei". Recuar
-  custa uma frase e salva a conversa; insistir custa o cliente.
-*/
 const ME_ADIANTEI = [
-  "Você tem razão, me adiantei aqui. Vamos por partes.",
-  "Verdade, me adiantei. Deixa eu voltar um passo.",
+  "Você tem razão, me adiantei aqui. Vamos por partes, tá bom?",
+  "Verdade, me adiantei. Deixa eu voltar um passo e te explicar direitinho.",
   "É justo, pulei uma etapa. Vamos com calma.",
 ];
 
@@ -251,73 +161,489 @@ export function meAdiantei(nomeCliente, semente) {
    "Você já me disse" — e eu já disse mesmo
 ------------------------------------------------------------------ */
 
-/*
-  O número já foi pro cliente e ele volta a apontar pra ele.
-
-  Repetir o texto inteiro é o que um sistema faz. Medido no teste do
-  Ademar: ele disse "você já me disse o valor" e recebeu de volta,
-  palavra por palavra, a mesma mensagem que tinha acabado de ler. A
-  frase dele era literalmente "eu já sei isso" — e a resposta foi
-  dizer de novo.
-
-  Um consultor confirma e segue: "isso mesmo, é essa que te passei".
-  Sem número, porque o número ele já tem; ele não está pedindo o dado,
-  está checando que os dois estão falando da mesma coisa.
-*/
 const JA_TE_FALEI = [
-  "Isso mesmo, é essa que te passei antes.",
-  "Isso, é essa mesma. Quer que eu já dê entrada?",
+  "Isso mesmo, é essa condição que te passei antes.",
+  "Exatamente essa! Quer que eu te explique os próximos passos?",
 ];
 
-/*
-  A variante vem da CONTAGEM, não de sorteio.
-
-  Era `Date.now()` e duas confirmações seguidas caíram na mesma frase:
-  "exato, é essa que te mandei" duas vezes, uma atrás da outra. Sorteio
-  não garante variação — garante que às vezes varia.
-
-  A contagem garante. E ela faz mais: a segunda frase já empurra pro
-  próximo passo, porque quem repete que já sabe o número não quer ouvir
-  o número, quer andar.
-
-  Devolve null quando acabaram as variantes. Isso não é falta de texto —
-  é o sinal de que o bot não está resolvendo, e quem chama trata como
-  handoff. Cliente que diz três vezes "você já me disse" precisa de
-  gente, não de uma terceira paráfrase.
-*/
 export function jaTeFalei(nomeCliente, quantasVezesJaConfirmei = 0) {
   const frase = JA_TE_FALEI[quantasVezesJaConfirmei];
   return frase ? comNome(nomeCliente, frase) : null;
 }
 
-export function respostaObjecao(tipo, nomeCliente) {
-  const curto = primeiroNome(nomeCliente);
-  const nome = curto ? `, ${curto}` : "";
+/* ------------------------------------------------------------------
+   Formalização Completa (SOMENTE com valores validados da simulação)
+   Exibe prazo, parcela, valor líquido, custos/IOF/CET, remuneração da
+   consultoria/PS e pede confirmação explícita.
+------------------------------------------------------------------ */
+export function formalizacaoCompleta(simulacao, nomeCliente = null) {
+  if (!simulacao || typeof simulacao !== "object") return null;
+  const voc = vocativoNatural(nomeCliente);
+  const linhas = [
+    `Perfeito então${voc}! Agora, sobre os valores que te mandei, vou deixar tudo resumido e transparente pra você confirmar antes de seguirmos:`,
+  ];
+  if (simulacao.banco) linhas.push(`Banco: ${simulacao.banco}`);
+  if (simulacao.prazo) linhas.push(`Prazo: ${simulacao.prazo}`);
+  if (simulacao.parcela) linhas.push(`Parcela mensal: ${simulacao.parcela}`);
+  if (simulacao.valor || simulacao.valor_liquido) {
+    linhas.push(`Valor líquido na conta: ${simulacao.valor || simulacao.valor_liquido}`);
+  }
+  if (simulacao.taxa) linhas.push(`Taxa: ${simulacao.taxa}`);
+  if (simulacao.cet) linhas.push(`CET: ${simulacao.cet}`);
+  if (simulacao.iof) linhas.push(`IOF / encargos: ${simulacao.iof}`);
+  if (simulacao.ps || simulacao.remuneracaoConsultoria || simulacao.valorEmpresa) {
+    linhas.push(
+      `Remuneração da consultoria (PS): ${simulacao.ps || simulacao.remuneracaoConsultoria || simulacao.valorEmpresa}`
+    );
+  }
+  if (simulacao.valorTotal && !simulacao.ps && !simulacao.remuneracaoConsultoria && !simulacao.valorEmpresa) {
+    linhas.push(`Economia bruta da operação: ${simulacao.valorTotal}`);
+  }
+  linhas.push(
+    "Lembrando: não cobramos nada adiantado e a assinatura acontece só no link oficial do banco com biometria facial. Você confirma que entendeu e quer seguir com essa opção?"
+  );
+  return linhas.join("\n");
+}
+
+/* ------------------------------------------------------------------
+   Respostas de Objeção e Dúvidas Conceituais (múltiplas variações!)
+------------------------------------------------------------------ */
+
+export function respostaObjecao(
+  tipo,
+  nomeCliente,
+  { reiterada = false, historicoBot = [], tom = "neutro", semente = Date.now() } = {}
+) {
+  const mesmoNomeVendedor =
+    Boolean(primeiroNome(nomeCliente)) &&
+    primeiroNome(nomeCliente).toLowerCase() === nomeVendedor().toLowerCase();
+  const nome = vocativoNatural(nomeCliente);
+  const nomeSemEco = mesmoNomeVendedor ? "" : nome;
+  const s = semente;
+
   switch (tipo) {
+    case "pedido_audio":
+      return umaDelas(
+        [
+          `Beleza${nome}, tô te mandando por áudio agora mesmo! A ideia é ver se consigo baixar a taxa do seu contrato no Santander sem cobrar nada antes. Posso puxar sua simulação sem compromisso?`,
+          `Combinado${nome}, vou falar por áudio com você por aqui. Quero só te mostrar se vale a pena revisar seu contrato atual no Santander. Me confirma se posso levantar a simulação pra você olhar com calma?`,
+        ],
+        s,
+        historicoBot
+      );
+
+    case "identidade_assistente":
+      return apresentacaoAssistente(nomeCliente, tom, historicoBot, s);
+
+    case "confirmacao_identidade":
+      return modoVendedorDireto()
+        ? umaDelas(
+            [
+              `Oi${nomeSemEco}, tudo bem? Aqui é o ${nomeVendedor()}, da Capital Cred. Quero te mostrar uma chance de baixar a taxa do seu contrato no Santander, posso puxar uma simulação sem compromisso?`,
+              `Beleza${nomeSemEco}! Aqui é o ${nomeVendedor()}, da Capital Cred. Surgiu uma condição pra revisar seu contrato no Santander, posso te passar a simulação?`,
+            ],
+            s,
+            historicoBot
+          )
+        : umaDelas(
+            [
+              `Oi${nomeSemEco}, tudo bem? Aqui é o atendimento do ${nomeVendedor()}, da Capital Cred. Surgiu uma chance de baixar os juros do seu contrato no Santander, posso puxar a simulação pra você ver?`,
+              `Beleza${nomeSemEco}! É do atendimento do ${nomeVendedor()}, na Capital Cred. Consigo ver se dá pra melhorar a taxa do seu contrato no Santander, sem compromisso. Posso checar?`,
+            ],
+            s,
+            historicoBot
+          );
+
+    case "motivo_contato":
+      return modoVendedorDireto()
+        ? umaDelas(
+            [
+              `Aqui é o ${nomeVendedor()}, da Capital Cred${nomeSemEco}. Surgiu uma oportunidade de baixar a taxa de juros do seu contrato no Santander, sem custo nenhum. Posso puxar uma simulação pra você ver?`,
+              `É o seguinte${nomeSemEco}, sou o ${nomeVendedor()}, da Capital Cred. A gente viu chance de revisar a taxa do seu contrato no Santander pra melhorar suas condições. Posso checar pra você?`,
+            ],
+            s,
+            historicoBot
+          )
+        : umaDelas(
+            [
+              `Oi${nomeSemEco}! Aqui é o atendimento do ${nomeVendedor()}, da Capital Cred. Surgiu uma chance boa de baixar a taxa do seu contrato no Santander, sem custo nenhum pra ver. Posso puxar uma simulação?`,
+              `É sobre uma chance de revisar a taxa do seu contrato no Santander${nomeSemEco}, sem cobrar nada antes. Aqui é o atendimento do ${nomeVendedor()}, da Capital Cred. Quer que eu dê uma olhada?`,
+            ],
+            s,
+            historicoBot
+          );
+
+    case "duvida_como_funciona":
+      return umaDelas(
+        [
+          `Bem simples${nomeSemEco}: a gente olha o contrato que você já tem no banco pra ver se dá pra baixar os juros ou liberar um troco, sem abrir parcela nova. Quer que eu puxe a simulação pra você ver?`,
+          `Funciona assim${nomeSemEco}: revisamos a taxa do seu próprio contrato atual, sem cobrar nada antes. Você olha os números e decide se vale a pena. Posso conferir pra você?`,
+        ],
+        s,
+        historicoBot
+      );
+
+    case "duvida_origem_contato":
+      return umaDelas(
+        [
+          `Boa pergunta${nome}! Entramos em contato com base em registros de convênio e campanhas de revisão de crédito consignado. Se você preferir não receber mais contato, é só me avisar que retiro seu número imediatamente.`,
+          `Faz bem em perguntar${nome}. Esse contato é da equipe do Ryan, da CapitalCred, referente à verificação de condições do seu consignado. Se não quiser conversar sobre isso ou preferir sair da lista, respeito na hora.`,
+        ],
+        s,
+        historicoBot
+      );
+
+    case "duvida_boleto_antecipado":
+      return umaDelas(
+        [
+          `Não existe boleto nem depósito prévio pra simular${nome}! A gente nunca pede Pix ou pagamento adiantado do seu bolso antes da operação. Os juros, IOF, tributos e encargos ficam todos claros no contrato oficial do banco e no CET anual antes de qualquer confirmação.`,
+          `Fique tranquilo${nome}: não emitimos boleto prévio nem pedimos depósito antecipado. Todos os custos reais — juros, IOF, tributos, encargos e eventual remuneração da consultoria (PS) sobre a economia gerada — compõem o CET anual e são mostrados pra você antes de aceitar.`,
+        ],
+        s,
+        historicoBot
+      );
+
+    case "duvida_prazo_liberacao":
+      return umaDelas(
+        [
+          `A liberação não é instantânea e a gente não promete cair no mesmo minuto${nome}. Depois da assinatura digital no link oficial do banco e da averbação, o depósito costuma levar poucos dias úteis conforme o fluxo do banco e do convênio.`,
+          `Explicando com honestidade${nome}: depende da conferência cadastral, da assinatura com biometria facial no link do banco e da averbação em folha — normalmente alguns dias úteis, sem prometer horário exato antes de o banco aprovar.`,
+        ],
+        s,
+        historicoBot
+      );
+
+    case "duvida_assinatura":
+      return umaDelas(
+        [
+          `A assinatura é feita direto no link oficial do próprio banco, com biometria facial pelo seu celular${nome}. A gente nunca pede senha, código de SMS nem assinatura em link estranho.`,
+          `Funciona de forma segura${nome}: só depois de você aprovar os números, o banco gera o link oficial com reconhecimento facial. Nada é fechado fora do canal do banco.`,
+        ],
+        s,
+        historicoBot
+      );
+
+    case "duvida_cnpj":
+      return umaDelas(
+        [
+          `Perfeita sua cautela${nome}. A CapitalCred atua como correspondente bancário, não cobra nada adiantado e formaliza somente pelo canal oficial do banco. Já vou pedir pro consultor confirmar aqui os dados cadastrais completos e o comprovante documental da empresa pra você conferir com tranquilidade.`,
+          `Faz muito bem em checar${nome}! Por transparência, já sinalizei o Ryan pra te passar a ficha cadastral completa da CapitalCred e você validar tudo diretamente no site oficial antes de qualquer decisão.`,
+        ],
+        s,
+        historicoBot
+      );
+
+    case "duvida_parcela_diminuir":
+      return umaDelas(
+        [
+          `Boa dúvida${nome}! Em alguns casos dá pra reduzir a parcela mensal, e em outros mantém a mesma parcela liberando um troco. Tudo depende do que o banco aprovar no seu contrato, então vou confirmar as opções reais pra você comparar.`,
+          `Bem simples${nome}: baixar a parcela depende da taxa que o banco libera pro seu contrato atual e do prazo. Eu não chuto número, vou conferir certinho no sistema e te passo a melhor opção.`,
+        ],
+        s,
+        historicoBot
+      );
+
+    case "duvida_desconto_adicional":
+      return umaDelas(
+        [
+          `Boa pergunta${nome}! Não entra uma segunda parcela somando no seu benefício quando é revisão do contrato atual, a ideia é ajustar as condições do contrato que você já paga. Antes de confirmar qualquer coisa, você vê o resumo certinho de parcela, prazo e custos. Posso puxar sua simulação?`,
+          `Pode ficar tranquilo${nome}: na revisão do próprio contrato a gente busca substituir a condição atual sem criar um desconto novo na folha. Você sempre vê o valor exato da parcela antes de decidir. Quer que eu confira seu caso?`,
+        ],
+        s,
+        historicoBot
+      );
+
+    case "duvida_onde_encontrar_doc":
+      return umaDelas(
+        [
+          `Vou te explicar direitinho${nome}: no Meu INSS você baixa o extrato de empréstimos em formato PDF; se for servidor, o contracheque sai no SouGov. Se tiver dificuldade, me chama que te ajudo!`,
+          `É tranquilo de achar${nome}! Pelo aplicativo Meu INSS (ou SouGov para servidores), você gera o extrato completo sem cortar os dados. Assim que mandar aqui, eu confiro se tá certinho pra gente.`,
+        ],
+        s,
+        historicoBot
+      );
+
+    case "retomada_pos_pausa":
+      return umaDelas(
+        [
+          `Que bom que voltou${nome}! Sem pressa nenhuma. Quer retomar do ponto em que paramos ou ficou alguma dúvida nova?`,
+          `Oi${nome}! Tudo tranquilo por aí? Quando quiser continuar, me avisa que a gente retoma exatamente de onde parou :)`,
+        ],
+        s,
+        historicoBot
+      );
+
+    case "acompanhamento_operacao":
+      return umaDelas(
+        [
+          `Combinado${nome}! Vou te mantendo informado de tudo por aqui assim que tiver novidade da conferência.`,
+          `Perfeito então${nome} :) Já está tudo encaminhado para o consultor acompanhar. Qualquer atualização te aviso na hora.`,
+        ],
+        s,
+        historicoBot
+      );
+
+    case "pos_venda_conclusao":
+      return umaDelas(
+        [
+          `Fico muito feliz que deu tudo certo${nome}! Se precisar de qualquer apoio daqui pra frente ou tiver qualquer dúvida, pode me chamar por aqui. Obrigado pela confiança :)`,
+          `Show${nome}, tudo concluído certinho! Nosso canal continua aberto se você precisar no futuro. Um grande abraço da equipe CapitalCred!`,
+        ],
+        s,
+        historicoBot
+      );
+
+    case "numero_incorreto":
+      return umaDelas(
+        [
+          `Peço desculpas pelo engano! Já vou atualizar aqui pra não te incomodar novamente. Tenha um ótimo dia.`,
+          `Desculpa pelo incômodo, foi engano nosso. Vou encerrar e atualizar o cadastro agora mesmo.`,
+        ],
+        s,
+        historicoBot
+      );
+
     case "nao_tem_interesse":
-      return `Entendo perfeitamente${nome}. A ideia era só verificar sem compromisso se conseguimos melhorar a condição do seu contrato atual. Prefere que eu encerre por aqui?`;
+      return umaDelas(
+        [
+          `Entendo perfeitamente${nome}, e fique tranquilo que não vou insistir. Respeito sua decisão e encerro por aqui. Se precisar no futuro, é só chamar!`,
+          `Tudo bem${nome}, respeito sua decisão. Obrigado por me avisar!`,
+        ],
+        s,
+        historicoBot
+      );
+
     case "vou_pensar":
-      return `Sem problema${nome}, pode avaliar com calma. Ficou alguma dúvida sobre como funciona que eu possa te esclarecer agora?`;
+      if (reiterada) {
+        return umaDelas(
+          [
+            `Combinado${nome}! Fica super à vontade pra pensar no seu tempo. Quando quiser olhar sua simulação, é só me chamar por aqui.`,
+            `Tranquilo demais${nome}. Sem pressão nenhuma. Quando achar o momento certo, me chama que continuo daqui.`,
+          ],
+          s,
+          historicoBot
+        );
+      }
+      return umaDelas(
+        [
+          `Tranquilo${nome}, pode avaliar com calma mesmo. Só pra eu te ajudar melhor, o que ficou te deixando em dúvida, a taxa, o prazo ou a segurança?`,
+          `Claro${nome}, decisão assim tem que ser com calma. Se quiser, me diz qual ponto ficou em aberto que eu já esclareço agora e deixo tudo pronto pra você decidir.`,
+        ],
+        s,
+        historicoBot
+      );
+
     case "conversar_familia":
-      return `Claro${nome}, faz todo sentido conversar em casa primeiro. Quer que eu deixe um resumo simples do que estamos verificando para vocês olharem juntos?`;
+      return umaDelas(
+        [
+          `Claro${nome}, faz todo sentido conversar em casa primeiro. Quer que eu deixe um resumo simples do que a gente tá olhando pra vocês verem juntos?`,
+          `Com certeza${nome}, conversa com calma aí em casa. Se surgir alguma dúvida, me manda por aqui que eu explico.`,
+        ],
+        s,
+        historicoBot
+      );
+
     case "recusa_oferta":
-      return `Entendo o seu ponto${nome}. Quer que eu peça para o consultor verificar se existe outra configuração possível ou prefere encerrar?`;
+      return umaDelas(
+        [
+          `Entendo seu ponto${nome}. Quer que eu peça pro consultor ver se existe outra opção ou prefere encerrar por aqui?`,
+          `Tranquilo${nome}, respeito sua decisão. Se não fizer sentido agora a gente não força nada. Quer olhar outra opção ou parar por aqui?`,
+        ],
+        s,
+        historicoBot
+      );
+
     case "golpe_seguranca":
     case "duvida_seguranca":
-      return `Sua cautela está certíssima${nome}. Nós nunca cobramos nada adiantado, nunca pedimos senhas e qualquer assinatura ocorre somente no aplicativo oficial do banco.`;
+      return umaDelas(
+        [
+          `Te entendo total${nomeSemEco}. Aqui na Capital Cred não cobramos nada antes nem pedimos senha, e qualquer assinatura é direto no link do banco. Quer que eu veja a simulação sem compromisso?`,
+          `Faz todo sentido desconfiar${nomeSemEco}. A gente nunca pede Pix adiantado nem senha, e você confere tudo no app oficial do banco. Posso checar as condições pra você com calma?`,
+          `Super entendo o receio${nomeSemEco}, tá cheio de ligação estranha mesmo. Sem cobrança antes e sem pedir senha: tudo passa pelo canal oficial do banco. Quer ver a simulação?`,
+        ],
+        s,
+        historicoBot
+      );
+
+    case "nao_confia_whatsapp":
+      return umaDelas(
+        [
+          `Te entendo total${nomeSemEco}. Por aqui só tiramos dúvida e organizamos a simulação, sem pedir senha nem pagamento antes. A assinatura acontece só no link oficial do banco. Posso conferir pra você?`,
+          `Respeito demais isso${nomeSemEco}. Pelo WhatsApp a gente nunca pede senha nem depósito, e tudo é formalizado no app oficial do seu banco. Quer ver as condições sem compromisso?`,
+        ],
+        s,
+        historicoBot
+      );
+
+    case "duvida_refinanciamento":
+      return umaDelas(
+        [
+          `Boa pergunta${nome}. Não é um segundo empréstimo somando outro desconto no seu benefício. É uma revisão do contrato que você já tem, buscando manter ou melhorar a parcela e sempre deixando claro o impacto no prazo total. Quer que eu puxe a simulação pra você comparar?`,
+          `Bem simples${nome}: eu não abro uma parcela nova na folha. É revisão ou refinanciamento do próprio contrato atual, e quando alonga o prazo eu te aviso certinho antes de você decidir. Posso verificar quanto fica pro seu caso?`,
+        ],
+        s,
+        historicoBot
+      );
+
+    case "nao_quero_aumentar_divida":
+      return umaDelas(
+        [
+          `Entendo perfeitamente sua preocupação com o compromisso total${nome}. A parcela mensal não aumenta na revisão com alívio, mas estender o prazo altera a soma total paga ao longo do tempo — por isso já acionei o consultor pra verificar uma opção sem estender seu contrato.`,
+          `Você tem razão em olhar o total da dívida${nome}. Manter ou baixar a parcela mensal é diferente do custo total do prazo estendido, e a gente nunca esconde isso. O consultor vai conferir se existe alternativa sem aumentar seu compromisso.`,
+        ],
+        s,
+        historicoBot
+      );
+
+    case "questiona_120_meses":
+      return umaDelas(
+        [
+          `Entendo sua preocupação com o tempo estendido do contrato${nome}. Voltar ao prazo máximo serve pra abrir folga na parcela mensal, mas aumenta a soma total de juros no período. O consultor pode conferir uma alternativa sem esticar tanto o prazo.`,
+          `Faz muito bem em olhar o prazo${nome}. Alongar o contrato diminui ou segura o peso mensal, mas muda o valor total pago até o fim — se você preferir não alongar, peço pro Ryan buscar outra opção.`,
+        ],
+        s,
+        historicoBot
+      );
+
+    case "questiona_ps":
+      return umaDelas(
+        [
+          `Faz muito bem em perguntar${nome}: nunca pedimos pagamento adiantado do seu bolso nem boleto prévio pra simular. Na redução de taxa, a remuneração da assessoria (PS) incide apenas sobre a economia real gerada, e o CET anual já soma juros, IOF, tributos, tarifas e encargos no total das parcelas do contrato oficial.`,
+          `Ótima pergunta sobre custos${nome}: não existe boleto prévio nem depósito antes da análise. A Prestação de Serviço (PS) é calculada somente sobre a economia efetiva da operação, e o Custo Efetivo Total (CET) anual inclui juros, tarifas, IOF, tributos e encargos no total das parcelas antes de você confirmar.`,
+        ],
+        s,
+        historicoBot
+      );
+
+    case "custo_total":
+      return umaDelas(
+        [
+          `Olhar o custo completo é a forma mais segura de decidir${nome}. O Custo Efetivo Total (CET) anual inclui a soma de juros, IOF, tributos, tarifas e encargos no total das parcelas do contrato, sendo diferente do valor líquido liberado. Não existe boleto prévio pra simular, e o consultor confirma os números exatos do seu contrato sem chutar nada.`,
+          `Boa pergunta${nome}: o CET anual é composto por juros, impostos (IOF), tarifas e encargos que somam o total das parcelas — além da transparência sobre eventual remuneração da consultoria (PS) na economia gerada. Mas beleza, o Ryan te confirma os números exatos do seu caso antes de qualquer decisão.`,
+        ],
+        s,
+        historicoBot
+      );
+
+    case "induz_aprovacao_garantida":
+      return umaDelas(
+        [
+          `Quero ser bem sincero com você${nome}: não posso prometer aprovação garantida nem chutar valor sem conferir no sistema. Toda operação depende da análise de margem e das regras do banco — posso pedir pro Ryan verificar o seu caso certinho pra você avaliar, tá bom?`,
+          `Prefiro ser transparente${nome}: não garanto aprovação nem invento estimativa antes de o banco analisar o contrato. Se quiser, já encaminho pro consultor puxar as informações reais do seu benefício sem compromisso.`,
+        ],
+        s,
+        historicoBot
+      );
+
+    case "valor_declarado_cliente":
+      return umaDelas(
+        [
+          `Anotei aqui o que você me informou${nome}! O consultor vai conferir esse dado certinho no extrato oficial do banco antes de montar qualquer simulação — nunca chutamos valores por aqui. Tá bom?`,
+          `Beleza, registrei sua informação${nome}. Qualquer cálculo final depende da conferência no sistema do banco pelo Ryan pra garantir os números corretos pra você.`,
+        ],
+        s,
+        historicoBot
+      );
+
+    case "ta_caro":
+      return umaDelas(
+        [
+          `Entendo seu ponto${nome}, só faz sentido avançar quando o benefício compensa de verdade pra você. Posso pedir pro consultor revisar a condição do seu contrato e ver se existe alternativa melhor?`,
+          `Justíssimo${nome}! Crédito tem que aliviar o bolso, não pesar. Quer que eu peça pro Ryan olhar se o banco tem uma opção mais interessante?`,
+        ],
+        s,
+        historicoBot
+      );
+
+    case "me_chama_depois":
+      return umaDelas(
+        [
+          `Tranquilo${nome}, não quero te atrapalhar agora. Deixo tudo anotado aqui e a gente se fala quando você estiver mais livre, tá bom?`,
+          `Beleza${nome}! Fique à vontade — quando tiver um tempinho é só me dar um oi que continuo daqui.`,
+        ],
+        s,
+        historicoBot
+      );
+
+    case "comparando_propostas":
+      return umaDelas(
+        [
+          `Você está certíssimo em comparar${nome}. Se quiser me falar qual condição te ofereceram, já peço pro consultor conferir se conseguimos uma opção melhor — incluindo todos os juros, tarifas, IOF e CET anual no total.`,
+          `Ótima prática comparar antes de fechar${nome}! Me conta o que você recebeu que o Ryan verifica se vale a pena cobrir, sempre deixando claros os juros, encargos e o CET anual total.`,
+        ],
+        s,
+        historicoBot
+      );
+
+    case "aponta_erro":
+      return umaDelas(
+        [
+          `Obrigado por me avisar${nome}, você tem toda razão em corrigir. Já acionei o consultor pra revisar seu cadastro agora mesmo e confirmar a informação certa.`,
+          `Valeu pelo toque${nome}! Prefiro conferir do que seguir com dado errado — passei pro Ryan revisar na hora e te retornar certinho.`,
+        ],
+        s,
+        historicoBot
+      );
+
+    case "insatisfeito_atendimento":
+      return umaDelas(
+        [
+          `Você tem razão em cobrar agilidade${nome}, peço desculpas pelo desgaste. Já pausei o atendimento automático aqui pro ${nomeVendedor()} falar direto com você.`,
+          `Sinto muito por esse incômodo${nome}. Interrompi a automação aqui e deixei sua conversa separada pro ${nomeVendedor()} assumir pessoalmente.`,
+        ],
+        s,
+        historicoBot
+      );
+
+    case "encerrar_conversa":
+      return `Combinado${nome}, respeito totalmente sua decisão e encerro nosso contato por aqui sem insistência. Tenha um ótimo dia!`;
+
     case "reclamacao_grave":
     case "ameaca_denuncia":
-      return `Entendo sua preocupação${nome} e respeito totalmente sua posição. Estou encerrando o atendimento automático agora e passando para o responsável verificar.`;
+      return `Entendo sua preocupação${nome} e respeito totalmente sua posição. Interrompi o atendimento automático agora mesmo pro ${nomeVendedor()} conferir pessoalmente.`;
+
     case "nao_envia_documentos":
-      return `Tudo bem${nome}, respeito sua decisão e não vou insistir no envio. Se quiser, podemos tirar qualquer dúvida primeiro ou falar direto com o consultor.`;
+      return umaDelas(
+        [
+          `Tudo bem${nome}, respeito sua decisão e não vou insistir no envio. Se quiser, podemos tirar qualquer dúvida primeiro ou falar direto com o consultor.`,
+          `Tudo bem${nome}, você decide quando se sente à vontade. Se preferir só entender o processo ou falar com o Ryan, tô por aqui.`,
+        ],
+        s,
+        historicoBot
+      );
+
     case "ja_tem_consultor":
-      return `Ótimo que você já tem alguém de confiança${nome}! Se em algum momento quiser apenas comparar sem compromisso, fico à disposição.`;
+      return `Ótimo que você já tem alguém de confiança${nome}! Se em algum momento quiser só comparar sem compromisso, fico à disposição.`;
+
     case "nao_entendeu":
-      return `Explicando de forma simples${nome}: nós verificamos no sistema do banco se é possível melhorar as condições do seu contrato atual. Quer que eu confirme o seu caso com o consultor?`;
+      return umaDelas(
+        [
+          `Vou te explicar direitinho e de forma simples${nome}: nós conferimos no sistema do banco se dá pra melhorar as condições do seu contrato atual, sem compromisso. Quer que eu peça pro consultor verificar o seu caso?`,
+          `Desculpa se ficou confuso${nome}! Basicamente a gente analisa a taxa do contrato que você já tem pra ver se compensa reduzir ou revisar. Ficou mais claro assim?`,
+        ],
+        s,
+        historicoBot
+      );
+
     case "confirmacao_documentos":
-      return `Isso mesmo${nome}! Com a documentação conferida a gente já encaminha para a análise final no banco.`;
+      return umaDelas(
+        [
+          `Isso mesmo${nome}! Com a documentação conferida a gente já encaminha pra análise final no banco e te mantenho informado de tudo.`,
+          `Isso mesmo${nome}. Com a documentação conferida, o consultor te orienta sobre a próxima etapa.`,
+        ],
+        s,
+        historicoBot
+      );
+
     default:
-      return `Entendo perfeitamente${nome}. Se quiser que eu verifique alguma dúvida com o consultor, é só me falar.`;
+      return umaDelas(
+        [
+          `Entendo perfeitamente${nome}. Se quiser que eu verifique alguma dúvida específica com o consultor, é só me falar.`,
+          `Mas beleza${nome}, vou verificar direitinho pra você e te falo. Ficou mais alguma dúvida por agora?`,
+        ],
+        s,
+        historicoBot
+      );
   }
 }
 
@@ -333,20 +659,28 @@ export function respostaEsclarecimentoContextual(contexto = {}, nomeCliente = nu
   const { ultimoRequisito, ultimaPerguntaAgente } = contexto;
   let frase;
   if (ultimoRequisito && REQUISITOS[ultimoRequisito]) {
-    frase = `Perdão se ficou confuso! Eu estava perguntando sobre o ${REQUISITOS[ultimoRequisito].rotulo} apenas para o consultor conseguir conferir os dados do seu contrato.`;
+    frase = `Perdão se ficou confuso! Eu estava perguntando sobre o ${REQUISITOS[ultimoRequisito].rotulo} só pro consultor conseguir conferir os dados do seu contrato.`;
   } else if (ultimaPerguntaAgente) {
-    frase = `Me desculpa se não ficou claro! Eu quis confirmar os dados básicos para o consultor analisar o seu caso certinho.`;
+    frase = `Me desculpa se não ficou claro! Eu quis confirmar os dados básicos pro consultor analisar o seu caso certinho.`;
   } else {
-    frase = `Me desculpa se não ficou claro! Estou verificando as informações do seu contrato com o consultor para te explicar passo a passo.`;
+    frase = `Me desculpa se não ficou claro! Estou verificando as informações do seu contrato com o consultor pra te explicar passo a passo.`;
   }
   return curto ? `${curto}, ${frase.charAt(0).toLowerCase()}${frase.slice(1)}` : frase;
+}
+
+export function respostaEsclarecimentoNumero(contexto = {}, nomeCliente = null) {
+  const curto = primeiroNome(nomeCliente);
+  const pergunta =
+    contexto.perguntaEsclarecimento ||
+    "Você poderia me confirmar a qual valor ou prazo você se refere?";
+  return curto ? `${curto}, ${pergunta.charAt(0).toLowerCase()}${pergunta.slice(1)}` : pergunta;
 }
 
 export function respostaCobrancaContextual(contexto = {}, nomeCliente = null) {
   const curto = primeiroNome(nomeCliente);
   let frase;
   if (contexto.aguardandoConsultor) {
-    frase = "Oi! Ainda estou aguardando a confirmação do consultor aqui no sistema e te aviso assim que sair.";
+    frase = "Oi! Ainda estou aguardando a confirmação do consultor aqui no sistema e vou te mantendo informado de tudo assim que sair.";
   } else if (contexto.ultimoRequisito && REQUISITOS[contexto.ultimoRequisito]) {
     frase = `Oi! Estou por aqui. Ficou alguma dúvida sobre o que conversamos antes?`;
   } else {
@@ -359,9 +693,6 @@ export function respostaCobrancaContextual(contexto = {}, nomeCliente = null) {
    A escolha
 ------------------------------------------------------------------ */
 
-/*
-  Dada a situação, existe resposta determinística? Devolve o texto ou null.
-*/
 export function respostaDeterministica({
   categoria,
   mensagemCliente,
@@ -369,14 +700,18 @@ export function respostaDeterministica({
   pedido = null,
   fatosNovos = null,
   objecao = null,
+  reiterada = false,
+  historicoBot = [],
+  tom = "neutro",
   semente,
 }) {
   let texto = null;
 
   if (categoria === "objecao" || objecao) {
-    texto = respostaObjecao(objecao?.tipo, nomeCliente);
+    texto = respostaObjecao(objecao?.tipo, nomeCliente, { reiterada, historicoBot, tom, semente });
+    return conferidoConceitual(texto);
   } else if (categoria === "saudacao") {
-    texto = saudacao(mensagemCliente, nomeCliente, semente);
+    texto = saudacao(mensagemCliente, nomeCliente, semente, historicoBot);
   } else if (pedido?.texto) {
     texto = pedirOQueFalta(pedido, nomeCliente);
   } else if (fatosNovos && (fatosNovos.convenio || fatosNovos.banco)) {
@@ -386,27 +721,36 @@ export function respostaDeterministica({
   return conferido(texto);
 }
 
-/*
-  A última porta deste arquivo.
-*/
 const ROTULOS_DE_REQUISITO = Object.values(REQUISITOS).map((r) => r.rotulo);
+
+/*
+  Validador estrito para respostas conceituais de objeção/FAQ escritas à mão:
+  - PROIBIDO qualquer dígito (nenhum valor, parcela, prazo, taxa ou percentual)
+  - PROIBIDO moeda ou símbolo percentual (R$, %)
+  - PROIBIDO promessa de aprovação garantida ou depósito imediato
+  Permite explicar conceitos em português ("taxa", "parcela", "CET anual",
+  "IOF", "juros", "valor líquido") sem congelar o atendimento em silêncio.
+*/
+export function conferidoConceitual(texto) {
+  if (!texto || !texto.trim()) return null;
+  if (/\d/.test(texto)) return null;
+  if (/R\$|%/.test(texto)) return null;
+  const s = texto.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+  const promessa = /\b(?:credito|proposta|operacao)\b.{0,30}\b(?:aprov(?:ado|ada|ou)|garantid[oa])\b|\bcai\s+hoje\b|\bliberacao\s+garantida\b/.exec(s);
+  if (promessa) {
+    const antes = s.slice(Math.max(0, promessa.index - 25), promessa.index);
+    if (!/\b(?:nao|sem|nunca)\b/.test(antes)) return null;
+  }
+  return texto;
+}
 
 export function conferido(texto) {
   if (!texto || !texto.trim()) return null;
 
-  /*
-    Número é o corte que não tem exceção. Nenhuma frase deste arquivo
-    precisa de dígito — nem a que lista o que falta, nem contorno de objeção.
-  */
   if (/\d/.test(texto)) return null;
 
   if (!checarGatilhos(texto).travou) return texto;
 
-  /*
-    Travou. Só passa se o que fez travar for um rótulo de requisito — e
-    a prova é remover os rótulos e o gatilho parar de disparar. Sobrou
-    alguma outra coisa que cheira a dinheiro? Não sai.
-  */
   let semRotulos = texto;
   for (const rotulo of ROTULOS_DE_REQUISITO) {
     semRotulos = semRotulos.replaceAll(rotulo, "documento");
@@ -415,21 +759,7 @@ export function conferido(texto) {
   return checarGatilhos(semRotulos).travou ? null : texto;
 }
 
-/*
-  Este texto é uma das minhas confirmações de "já te passei"?
-
-  Serve pra contar quantas vezes já confirmei nesta conversa, e por isso
-  compara com as frases de verdade em vez de procurar palavra solta —
-  "isso mesmo" aparece em resposta legítima de outro assunto.
-*/
 export function ehConfirmacaoDeQueJaFalei(texto) {
-  /*
-    Sem caixa: `comNome` minusculiza a primeira letra ao prefixar o nome,
-    então o texto gravado é "Ademar, isso mesmo…" e a frase original é
-    "Isso mesmo…". Comparando com caixa, a contagem dava sempre zero e as
-    duas confirmações saíam idênticas — que era exatamente o defeito que
-    esta contagem existe pra evitar.
-  */
   const t = String(texto ?? "").toLowerCase();
   return JA_TE_FALEI.some((frase) => t.includes(frase.toLowerCase()));
 }

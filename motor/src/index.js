@@ -3,7 +3,9 @@ import { criarClienteDoMotor, entrarNaConta } from "./supabase.js";
 import { criarFluxo } from "./fluxo.js";
 import { criarMaestro } from "./conexoes.js";
 import { criarMaestroEvolution } from "./evolution/maestro.js";
+import { criarMaestroWaha } from "./provedores/waha_maestro.js";
 import { criarServidorWebhook } from "./evolution/webhook.js";
+import { criarIsolamentoWhatsApp, criarRecepcaoAllana } from "./allana/recepcao.js";
 import { criarMaestroPlaywright } from "./provedores/maestro_playwright.js";
 import { obterTipoProvedorConfigurado } from "./provedores/gestor_provedor.js";
 import { criarEscuta } from "./escuta.js";
@@ -21,6 +23,13 @@ import {
   enderecoDoOllama,
 } from "./ollama.js";
 import { log } from "./log.js";
+import { validarConfiguracaoPilotoInicializacao } from "./piloto.js";
+import {
+  marcarInicioExecucao,
+  atualizarHeartbeat,
+  marcarEncerramentoLimpo,
+} from "./operacao/recuperacao_sistema.js";
+import { lerPausas } from "./operacao/pausa_emergencia.js";
 
 /*
   Confere a IA no boot e avisa alto se ela nao estiver la.
@@ -110,7 +119,33 @@ async function principal() {
   // Antes de qualquer coisa: nao pode existir um segundo motor.
   if (!pegarTrava()) process.exit(0);
 
+  // Recuperacao pos-desligamento e preservacao de pausas manuais
+  const inicioRec = marcarInicioExecucao();
+  const pausasBoot = lerPausas();
+  if (inicioRec.desligamentoInesperado) {
+    log.alerta(
+      `[Recuperação] Encerramento inesperado anterior detectado (offline ~${(inicioRec.offlineMs / 3600000).toFixed(2)}h). Envios incertos permanecem bloqueados para revisão.`
+    );
+  }
+  if (pausasBoot.global?.ativa) {
+    log.alerta(
+      `[Pausa Emergência] Pausa manual global PRESERVADA após reinício (${pausasBoot.global.motivo}). Nenhuma resposta automática sairá até retomada manual.`
+    );
+  }
+  const relogioHbLocal = setInterval(() => {
+    try { atualizarHeartbeat(); } catch {}
+  }, 60_000);
+  relogioHbLocal.unref?.();
+
   const ambiente = lerAmbiente();
+
+  // Trava fail-closed de Piloto Controlado antes de conectar ao WhatsApp
+  const statusPiloto = validarConfiguracaoPilotoInicializacao();
+  if (statusPiloto.ativo) {
+    log.destaque(
+      `Modo Piloto Controlado ATIVO (${statusPiloto.autorizados.length} número(s) autorizado(s)). Campanhas e envio para grupo real bloqueados.`
+    );
+  }
 
   const supabase = criarClienteDoMotor(ambiente);
   const usuario = await entrarNaConta(supabase, ambiente);
@@ -132,14 +167,23 @@ async function principal() {
   const batimento = criarBatimento({ supabase, userId: usuario.id });
   const pararBatimento = batimento.ligar();
 
-  const fluxo = criarFluxo(supabase, usuario.id, { observador });
-
   const tipoProvedor = obterTipoProvedorConfigurado();
-  const usarEvolution = tipoProvedor === "evolution";
+  const webhookSecret = process.env.VEZ_WEBHOOK_SECRET || null;
   let webhookServidor = null;
   let maestro = null;
+  const allana = process.env.VEZ_ALLANA_ATIVA === "1" && webhookSecret && ["evolution", "waha"].includes(tipoProvedor)
+    ? criarRecepcaoAllana({ supabase, getMaestro: () => maestro, tipoProvedor }) : null;
+  const fluxo = criarFluxo(supabase, usuario.id, { observador, autorizarAtendimento: allana?.autorizarAtendimento });
+  const identidadeInterna = criarIsolamentoWhatsApp({ supabase, userId: usuario.id, aliases: process.env.VEZ_WHATSAPP_IDENTIDADES_INTERNAS });
+  const desligarAllana = allana?.ligar();
+  if (allana) {
+    const modoEnvioAllana = process.env.VEZ_ALLANA_ENVIO_AUTO === "1"
+      ? "envio automático protegido (trava piloto + CPF + opt-out)"
+      : "somente recepção (envio manual no grupo)";
+    log.destaque(`[Allana] Integração ATIVA · ${modoEnvioAllana}.`);
+  }
 
-  if (usarEvolution) {
+  if (tipoProvedor === "evolution") {
     log.destaque("Gateway: Evolution API v2 (desacoplada via Docker)");
     maestro = criarMaestroEvolution({
       supabase,
@@ -151,7 +195,9 @@ async function principal() {
       fluxo,
       supabase,
       porta: Number(process.env.VEZ_WEBHOOK_PORT) || 3333,
-      webhookSecret: process.env.VEZ_WEBHOOK_SECRET || null,
+      webhookSecret,
+      allana,
+      identidadeInterna,
       aoAtualizarEstado: (instancia, estado, qr) => {
         batimento.marcar(estado, `Instância: ${instancia}`);
         if (maestro?.notificarMudancaDeInstancia) {
@@ -161,7 +207,34 @@ async function principal() {
     });
 
     webhookServidor = webhook.iniciar();
-  } else {
+  } else if (tipoProvedor === "waha") {
+    log.destaque("Gateway: WAHA (WhatsApp HTTP API — NOWEB)");
+    maestro = criarMaestroWaha({
+      supabase,
+      userId: usuario.id,
+      serverUrl: process.env.WAHA_SERVER_URL || "http://localhost:3000",
+      apiKey: process.env.WAHA_API_KEY || "",
+      session: process.env.WAHA_SESSION || "default",
+      aoMudarEstado: (estado, detalhe) => batimento.marcar(estado, detalhe),
+    });
+
+    const webhook = criarServidorWebhook({
+      fluxo,
+      supabase,
+      porta: Number(process.env.VEZ_WEBHOOK_PORT) || 3333,
+      webhookSecret,
+      allana,
+      identidadeInterna,
+      aoAtualizarEstado: (instancia, estado, qr) => {
+        batimento.marcar(estado, `Sessão WAHA: ${instancia}`);
+        if (maestro?.notificarMudancaDeInstancia) {
+          maestro.notificarMudancaDeInstancia(instancia, estado);
+        }
+      },
+    });
+
+    webhookServidor = webhook.iniciar();
+  } else if (tipoProvedor === "whatsapp_web") {
     log.destaque("Gateway: WhatsApp Web via Playwright (Chromium Nativo)");
     maestro = criarMaestroPlaywright({
       supabase,
@@ -170,6 +243,10 @@ async function principal() {
       aoMudarEstado: (estado, detalhe) => batimento.marcar(estado, detalhe),
       headless: process.env.WHATSAPP_WEB_HEADLESS === "true",
     });
+  } else {
+    throw new Error(
+      `[Index] Provedor de WhatsApp não suportado: "${tipoProvedor}". Valores aceitos: "evolution", "waha", "whatsapp_web" (ou "playwright").`
+    );
   }
 
   /*
@@ -194,7 +271,10 @@ async function principal() {
     log.info(`Encerrando (${sinal})…`);
     desligarEscuta?.();
     desligarSeguimento?.();
+    desligarAllana?.();
     pararDeAquecer();
+    clearInterval(relogioHbLocal);
+    try { marcarEncerramentoLimpo({ motivo: String(sinal) }); } catch {}
     if (webhookServidor) {
       try {
         webhookServidor.close();

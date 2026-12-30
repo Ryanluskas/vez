@@ -25,6 +25,14 @@ export const TABELA_DE_CUSTOS = {
   "claude-3-5-haiku-20241022": { entrada: 0.80, saida: 4.00 },
   "claude-3-5-sonnet-20241022": { entrada: 3.00, saida: 15.00 },
 
+  // OpenRouter (modelos comuns roteados)
+  "anthropic/claude-3.5-haiku": { entrada: 0.80, saida: 4.00 },
+  "anthropic/claude-3-5-haiku": { entrada: 0.80, saida: 4.00 },
+  "google/gemini-2.5-flash": { entrada: 0.075, saida: 0.30 },
+  "google/gemini-2.0-flash": { entrada: 0.10, saida: 0.40 },
+  "meta-llama/llama-3.3-70b-instruct": { entrada: 0.40, saida: 0.40 },
+  "deepseek/deepseek-chat": { entrada: 0.14, saida: 0.28 },
+
   // Groq
   "llama-3.3-70b-versatile": { entrada: 0.59, saida: 0.79 },
   "llama-3.1-8b-instant": { entrada: 0.05, saida: 0.08 },

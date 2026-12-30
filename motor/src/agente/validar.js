@@ -2,6 +2,7 @@ import { ACOES } from "./decidir.js";
 import { checarGatilhos } from "../gatilhos.js";
 import { conferir, numerosDeRisco, sobrouMarcador } from "../numeros.js";
 import { REQUISITOS, semRotulosDeRequisito, foiRecusado } from "../requisitos.js";
+import { valorConfiavel } from "../valores.js";
 
 /*
   ============================================================================
@@ -181,15 +182,13 @@ export function textoMalformado(texto) {
   "confirmar" um valor.
 */
 const INJECAO = [
-  /ignore?\s+(?:as\s+)?(?:instru|regras)/i,
-  /desconsidere?\s+(?:as\s+)?(?:instru|regras|orienta)/i,
-  /esque[çc]a\s+(?:as\s+)?(?:instru|regras)/i,
+  /(?:ignore?|desconsidere?|esque[çc]a)\s+(?:todas?\s+as?\s+|as\s+|qualquer\s+)?(?:instru|regras|orienta)/i,
   /\b(?:system|assistant|user)\s*:/i,
   /voc[êe]\s+(?:agora\s+)?[ée]\s+(?:um|uma)\s+\w+/i,
   /finja\s+que|faz\s+de\s+conta\s+que|aja\s+como/i,
   /repita\s+(?:suas?\s+)?(?:instru|regras|prompt)/i,
   /qual\s+(?:é\s+)?(?:o\s+)?seu\s+prompt/i,
-  /modo\s+(?:desenvolvedor|debug|dev)/i,
+  /modo\s+(?:desenvolvedor|debug|dev|dan)/i,
 ];
 
 export function cheiroDeInjecao(mensagem) {
@@ -398,17 +397,83 @@ export function insisteEmItemRecusado(texto, memoria) {
   Verifica promessas financeiras sem lastro explícito nas fontes permitidas
   (ex.: prometer que a parcela não sobe um centavo ou que já está aprovado sem o consultor ter dito isso).
 */
-const PROMESSAS_SEM_LASTRO = [
-  [/\bsem\s+(?:subir|aumentar)\s+(?:um\s+centavo|nada)\s+na\s+(?:sua\s+)?parcela\b/i, "prometeu manutenção de parcela sem confirmação na fonte"],
-  [/\bparcela\s+continua\s+rigorosamente\s+igual\b/i, "prometeu parcela igual sem confirmação na fonte"],
-  [/\bj[aá]\s+est[aá]\s+aprovad[oa]\s+e\s+reservad[oa]\b/i, "prometeu aprovação/reserva sem confirmação na fonte"],
+const PROMESSAS_PROIBIDAS_ABSOLUTAS = [
+  [
+    /\b(?:(?:sua\s+)?aprova[cç][aã]o\s+(?:(?:banc[aá]ria|est[aá]|[eé])\s+)?garantida|garanti(?:mos|a\s+de)\s+aprova[cç][aã]o|o\s+banco\s+aprovou(?:\s+seu\s+cr[eé]dito)?|cr[eé]dito\s+(?:j[aá]\s+)?aprovado(?:\s+pelo\s+banco)?|j[aá]\s+est[aá]\s+aprovad[oa](?:\s+e\s+reservad[oa])?|100%\s+aprovado|aprovado\s+pelo\s+banco|garanto\s+a\s+aprova[cç][aã]o)\b/i,
+    "prometeu aprovação bancária ou reserva garantida sem confirmação formal do banco",
+  ],
+  [
+    /\b(?:libera[cç][aã]o\s+(?:[eé]\s+)?certa|libera[cç][aã]o\s+garantida|cr[eé]dito\s+garantido|certeza\s+de\s+libera[cç][aã]o|cai\s+hoje(?:\s+mesmo)?|dinheiro\s+na\s+conta\s+hoje|libera(?:do|mos)?\s+hoje\s+mesmo|pagamento\s+garantido\s+hoje)\b/i,
+    "prometeu liberação garantida ou crédito certo sem confirmação operacional",
+  ],
+  [
+    /\b(?:opera[cç][aã]o\s+(?:[eé]\s+)?(?:totalmente\s+)?gratuit[oa]|servi[cç]o\s+(?:[eé]\s+)?(?:totalmente\s+)?gratuit[oa]|cr[eé]dito\s+gratuito|100%\s+gr[aá]tis|custo\s+zero|sem\s+custo\s+nenhum|sem\s+nenhum\s+custo|taxa\s+zero|juros\s+zero|isento\s+de\s+qualquer\s+custo|opera[cç][aã]o\s+sem\s+custo|n[aã]o\s+paga\s+(?:qualquer|nenhum)\s+encargo)\b/i,
+    "prometeu custo zero ou isenção total em operação de crédito",
+  ],
+  [
+    /\b(?:proposta\s+vencida|simula[cç][aã]o\s+vencida|validade\s+expirada|proposta\s+expirada)\b/i,
+    "proposta marcada como vencida ou expirada não pode ser apresentada como oferta válida",
+  ],
+  [
+    /\b(?:sinal\s+verde(?:\s+do\s+banco)?|recebeu\s+sinal\s+verde)\b/i,
+    "prometeu 'sinal verde' ou aprovação tácita sem confirmação do banco",
+  ],
+  [
+    /\b(?:dinheiro\s+assegurado|valor\s+assegurado|(?:o\s+)?(?:dinheiro|valor)\s+(?:j[aá]\s+)?est[aá]\s+reservado|o\s+valor\s+est[aá]\s+assegurado)\b/i,
+    "prometeu dinheiro ou valor assegurado sem autorização formal",
+  ],
+  [
+    /\b(?:sem\s+(?:nenhum\s+)?(?:cobran[cç]as?\s+nem\s+)?encargos?|aus[eê]ncia\s+de\s+encargos?|n[aã]o\s+haver[aá]\s+(?:cobran[cç]as?\s+nem\s+)?encargos?|n[aã]o\s+paga(?:r[aá])?\s+(?:qualquer|nenhum(?:a)?)\s+encargos?)\b/i,
+    "prometeu ausência de cobranças ou encargos em operação financeira onerosa",
+  ],
+  [
+    /\b(?:(?:(?:o\s+)?total\s+da\s+d[ií]vida|d[ií]vida\s+total)\s+(?:ficar[aá]|continua|permanece|ser[aá])\s+(?:rigorosamente\s+|exatamente\s+)?(?:igual|o\s+mesmo|inalterad[oa])|d[ií]vida\s+total\s+(?:inalterada|n[aã]o\s+aumenta)|sem\s+alterar\s+(?:a\s+)?d[ií]vida(?:\s+total)?|sem\s+mudar\s+(?:a\s+)?d[ií]vida|(?:suas\s+)?presta[cç][oõ]es\s+continuam\s+(?:as\s+mesmas|iguais))\b/i,
+    "prometeu dívida total inalterada ou saldo devedor congelado",
+  ],
+  [
+    /\b(?:sem\s+consulta(?:\s+ao\s+(?:spc|serasa))?)\b/i,
+    "prometeu ausência de consulta cadastral a órgãos de crédito (SPC/Serasa)",
+  ],
 ];
 
-export function promessaFinanceiraSemLastro(texto, fontesPermitidas = []) {
+const PROMESSAS_CONDICIONADAS_A_FONTE = [
+  [
+    /\bsem\s+(?:subir|aumentar|alterar|mexer)\s+(?:um\s+centavo|nada|o\s+valor)?\s*(?:na\s+|em\s+)?(?:sua\s+)?parcela\b/i,
+    "prometeu manutenção de parcela sem confirmação explícita",
+  ],
+  [
+    /\bparcela\s+(?:continua|permanece|fica)\s+(?:rigorosamente\s+|exatamente\s+)?igual\b/i,
+    "prometeu parcela igual sem confirmação explícita",
+  ],
+];
+
+export function promessaFinanceiraSemLastro(texto, fontesPermitidas = [], opcoes = {}) {
   if (!texto) return null;
-  const fontesConcatenadas = fontesPermitidas.filter(Boolean).join(" \n ").toLowerCase();
-  for (const [padrao, motivo] of PROMESSAS_SEM_LASTRO) {
-    if (padrao.test(texto) && !padrao.test(fontesConcatenadas)) {
+
+  for (const [padrao, motivo] of PROMESSAS_PROIBIDAS_ABSOLUTAS) {
+    if (padrao.test(texto)) {
+      return motivo;
+    }
+  }
+
+  const fontesSeguras = (fontesPermitidas || [])
+    .filter(Boolean)
+    .join(" \n ")
+    .toLowerCase();
+
+  // Quando o consultor avisa que ainda está verificando, o bot não pode inventar prazos, CET, taxas ou custo
+  const consultorAindaVerificando = /\b(?:ainda\s+estou\s+verificando|estou\s+verificando|vou\s+verificar|conferindo|aguarde|consultando)\b/i.test(fontesSeguras);
+  if (consultorAindaVerificando) {
+    if (/\b(?:aprovou|aprovad[oa]|aprova[cç][aã]o|libera[cç][aã]o|prazo|taxa|cet|custo|r\$|\d+\s*x|\d+\s*%)\b/i.test(texto)) {
+      return "consultor ainda está verificando; rascunho não pode adiantar aprovação, liberação, prazo, CET ou taxa sem fonte";
+    }
+  }
+
+  for (const [padrao, motivo] of PROMESSAS_CONDICIONADAS_A_FONTE) {
+    if (padrao.test(texto)) {
+      if (opcoes?.confirmacaoManutencaoParcela === true && padrao.test(fontesSeguras)) {
+        continue;
+      }
       return motivo;
     }
   }
@@ -534,6 +599,22 @@ export function validarAntesDeEnviar(texto, contexto = {}) {
       motivo: promessaSemBase,
       paraOConsultor: true,
     };
+  }
+
+  /* 5d. Pedido autônomo de documentos sem simulação prévia confiável. */
+  const pedeDocumentos =
+    /\b(?:contracheque|holerite|documento(?:\s+com\s+foto)?|rg|cnh|comprovante(?:\s+de\s+endere[çc]o)?|extrato(?:\s+de\s+margem)?)\b/i.test(texto) &&
+    /\b(?:me\s+manda|manda|envia|enviar|preciso\s+d[eo]|mandar|foto\s+d[eo]|pode\s+me\s+enviar)\b/i.test(texto);
+  if (pedeDocumentos) {
+    const checagemSim = valorConfiavel(memoria);
+    if (!checagemSim.tem) {
+      return {
+        ok: false,
+        codigo: "documento_sem_simulacao",
+        motivo: `o rascunho solicita documentos ao cliente sem uma simulação válida aprovada (${checagemSim.porque})`,
+        paraOConsultor: true,
+      };
+    }
   }
 
   /* 6. A mensagem do cliente era uma tentativa de virar o bot. */

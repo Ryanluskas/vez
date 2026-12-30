@@ -1,22 +1,25 @@
 import { escrever } from "./ia.js";
 import { checarGatilhos } from "./gatilhos.js";
-import { mascarar, conferir, sobrouMarcador } from "./numeros.js";
+import { mascarar, conferir, sobrouMarcador, numerosDeRisco } from "./numeros.js";
 import { semRotulosDeRequisito } from "./requisitos.js";
 import { oQueSumiuDaResposta, afirmouSerTudoSemBase } from "./agente/validar.js";
-import { DIRETRIZES_DE_PERSUASAO } from "./comercial/playbook.js";
+import {
+  DIRETRIZES_DE_PERSUASAO,
+  PERSONALIDADE_COMERCIAL_VEZ,
+  detectarFraseProibida,
+} from "./comercial/playbook.js";
+import { ehRespostaRepetitiva } from "./comercial/personalidade.js";
 import { log } from "./log.js";
 
 /*
   Escreve rascunhos imitando o jeito do consultor.
-
-  Nao existe treinamento nem fine-tuning aqui: a maquina do consultor nao
-  aguentaria e nao precisa. O que existe e few-shot — a gente cola 2 ou 3
-  respostas que ELE ja aprovou, da mesma categoria, e pede pro modelo seguir
-  o tom. Quanto mais ele aprova, mais parecido fica, de graca.
 */
 
 const REGRA_DE_OURO = `REGRAS QUE NÃO SE QUEBRAM:
+- Identidade comercial oficial: Ryan | CapitalCred ("atendimento do Ryan, consultor financeiro aqui da Capital Cred"). Nunca se apresente como "Vez".
 - Nunca invente número. Nem valor, nem parcela, nem prazo, nem taxa, nem data.
+- Nunca afirme que o Ryan realizou pessoalmente uma ação executada apenas pelo sistema.
+- Nunca invente ligações, reuniões, experiências pessoais ou verificações que não aconteceram.
 - Nunca explique como funciona taxa, prazo, portabilidade, refinanciamento ou
   política de banco, a não ser que a explicação esteja escrita acima. Você não sabe.
 - Se faltar qualquer informação para responder, escreva apenas: NAO_SEI
@@ -24,31 +27,17 @@ const REGRA_DE_OURO = `REGRAS QUE NÃO SE QUEBRAM:
 - NUNCA diga que VOCÊ fez a simulação, o cálculo ou a conta. Quem faz é o
   sistema do banco. Se o número já existe, ele foi conferido — diga "consegui",
   nunca "calculei" nem "simulei aqui".
-- Não use emoji a não ser que os exemplos usem.
+- Não use emoji a não ser que os exemplos usem (moderação com ":)").
 - Escreva só a mensagem, nada além dela.`;
 
-/*
-  ============================================================================
-  COMO O RYAN ESCREVE
-
-  O bot já lembrava do contexto e ainda soava como chatbot. A diferença não
-  estava no que ele sabia — estava no tamanho e no tom do que escrevia.
-
-  Consultor no WhatsApp escreve uma linha. "Sim, consigo conferir isso pra
-  você." Ponto. Não abre parágrafo pra confirmar recebimento, não anuncia o
-  que vai fazer antes de fazer, não agradece a informação antes de usá-la.
-
-  Duas frases é o teto. Uma é o normal.
-  ============================================================================
-*/
 const COMO_ELE_ESCREVE = `ESTILO DE ESCRITA (CONSULTIVO E HUMANO NO WHATSAPP):
 - Jamais use listas, tópicos ou negrito em conversas normais.
-- Escreva como alguém no WhatsApp: frases curtas (1 a 2 frases), sem letras maiúsculas excessivas, sem "prezado" ou "estou à disposição".
-- Se o cliente for informal, seja informal e cordial.
-- Nunca responda com parágrafos longos. Uma ou duas frases bastam.
+- Escreva como alguém no WhatsApp: frases curtas (1 a 2 frases para perguntas simples; até 3-4 frases claras quando explicar funcionamento, prazo de 120 meses ou segurança), sem letras maiúsculas excessivas, sem "prezado" ou "estou à disposição".
+- Nunca use travessão (—), ponto e vírgula (;) nem aberturas robóticas como "Excelente pergunta", "Compreendo perfeitamente", "Sua cautela está certíssima" ou "O contato é sobre revisão". Fale como uma pessoa normal de Goiás no WhatsApp.
+- Se o cliente for informal, seja informal e cordial; se for formal, mantenha respeito calmo e seguro.
 - Nunca abra a mensagem confirmando que recebeu: já está respondendo.
-- Proibido usar: "Como posso ajudar?", "Sinta-se à vontade", "Estarei aguardando", "Prezado", "Para que eu possa auxiliá-lo".
-- A conversa JÁ COMEÇOU. Não se apresente de novo, não repita que viu o contrato dele.
+- Proibido usar: "Como assistente de inteligência artificial", "Minha função como assistente virtual", "Estarei encaminhando sua solicitação ao responsável", "Sou o Vez", "Aqui é o Vez", "Meu nome é Vez", "Como posso te ajudar hoje?", "Como posso ajudar?", "Sinta-se à vontade", "Estarei aguardando", "Prezado", "Prezado senhor", "Sua solicitação foi recebida", "Estou à disposição para eventuais dúvidas", "Oportunidade imperdível", "Última chance", "Garanta já", "Para que eu possa auxiliá-lo".
+- A conversa JÁ COMEÇOU. Não se apresente de novo, não repita que viu o contrato dele e não mencione o funcionamento interno do sistema.
 - Pergunte no máximo UMA coisa por mensagem. Interrogatório afasta.
 - Se o cliente já disse algo, use — não confirme que ele disse.
 - Se o cliente recusou enviar algum documento, respeite imediatamente e NUNCA peça o mesmo documento de novo.
@@ -64,27 +53,18 @@ Assim é bom:
 export function limparFormatacaoWhatsApp(texto) {
   if (!texto || typeof texto !== "string") return "";
   let limpo = texto;
-  // Remove negrito (**texto** ou *texto*)
   limpo = limpo.replace(/\*\*([^*]+)\*\*/g, "$1");
   limpo = limpo.replace(/\*([^*\n]+)\*/g, "$1");
-  // Remove itálico (__texto__ ou _texto_)
   limpo = limpo.replace(/__([^_]+)__/g, "$1");
   limpo = limpo.replace(/_([^_\n]+)_/g, "$1");
-  // Remove marcadores de lista (* item, - item, • item, 1. item)
   limpo = limpo.replace(/^[\s]*[-*•]\s+/gm, "");
   limpo = limpo.replace(/^[\s]*\d+\.\s+/gm, "");
-  // Colapsa quebras de linha excessivas
+  limpo = limpo.replace(/\s*[—–]\s*/g, ", ");
+  limpo = limpo.replace(/;\s+/g, ". ");
   limpo = limpo.replace(/\n{3,}/g, "\n\n");
   return limpo.trim();
 }
 
-/*
-  Os exemplos entram MASCARADOS: "R$ ___" no lugar do valor.
-
-  Na simulação o modelo copiou os números do exemplo e ofereceu ao cliente
-  um valor que era de outra pessoa. Exemplo serve pra ensinar tom e formato;
-  número vem só do que o consultor conferiu.
-*/
 function montarExemplos(exemplos) {
   if (!exemplos?.length) return "";
   const blocos = exemplos
@@ -96,12 +76,6 @@ function montarExemplos(exemplos) {
   );
 }
 
-/*
-  Ultima barreira antes do rascunho existir. Mesmo com todas as instrucoes,
-  um modelo de 3B pode alucinar um "R$ 5.000". Se o texto gerado tocar em
-  dinheiro, o rascunho e descartado e a conversa vai pra fila.
-*/
-/* O manual entra antes de tudo: o modelo lê o contexto e depois a tarefa. */
 function montarManual(manual) {
   if (!manual?.trim()) return "";
   return (
@@ -113,17 +87,9 @@ function montarManual(manual) {
 function seguro(texto, { permitirNumeros = false, manual = "" } = {}) {
   if (!texto) return false;
 
-  /*
-    O modelo escreve a desistencia de varios jeitos: NAO_SEI, "não sei",
-    "nao sei dizer". Na primeira simulacao ele mandou "Não sei" direto pro
-    cliente porque meu filtro so pegava a versao com underline. Um consultor
-    nunca responde "não sei" — ele verifica e volta.
-  */
   if (/n[aã]o[\s_]*sei/i.test(texto)) return false;
   if (texto.trim().length < 12) return false;
-
-  // Marcador do exemplo que vazou pro texto final. Cliente nao pode receber
-  // "consegui liberar VALOR pra voce".
+  if (detectarFraseProibida(texto)) return false;
   if (sobrouMarcador(texto)) return false;
 
   if (permitirNumeros) return true;
@@ -131,71 +97,16 @@ function seguro(texto, { permitirNumeros = false, manual = "" } = {}) {
   const { travou, motivo } = checarGatilhos(texto);
   if (!travou) return true;
 
-  /*
-    Travou so por causa de um numero, e todo numero do texto veio do manual
-    que o consultor escreveu? Entao e fato da empresa, nao valor de cliente.
-    E o caso do CNPJ: sem esta excecao o bot nunca conseguiria responder
-    "isso nao e golpe?", que e das objecoes mais comuns do ramo.
-  */
-  if (motivo === "citou um numero grande" && manual) {
-    if (conferir(texto, manual).length === 0) return true;
-  }
-
-  /*
-    ================================================================
-    NOME DE DOCUMENTO NÃO É VALOR
-
-    "Extrato de margem" tem a palavra "margem". O bot pede esse papel numa
-    mensagem, e a partir daí a frase fica no CONTEXTO da conversa — que é
-    o que ele lê pra responder a próxima.
-
-    Foi assim que o cliente perguntou "quanto tempo demora pra cair?" e
-    recebeu "vou verificar": a resposta certa mencionava o extrato de
-    margem que o próprio bot tinha pedido, e o guarda a descartava. Duas
-    tentativas seguidas, mesma recusa — não era sorte do modelo, era o
-    contexto.
-
-    A prova aqui é comparativa: troca os nomes de documento por
-    "documento" e roda o gatilho de novo. Parou de disparar? Então o que
-    travou era o nome do papel. Continua disparando? É dinheiro de
-    verdade, e não passa.
-
-    O que isto NÃO libera: "sua margem está liberada" não contém o rótulo
-    "extrato de margem", então a troca não muda nada e continua barrado.
-    E o número, se houver, já foi conferido acima.
-    ================================================================
-  */
   if (!checarGatilhos(semRotulosDeRequisito(texto)).travou) {
-    // Sem número inventado, é o bot falando do papel que ele mesmo pediu.
-    if (conferir(texto, manual).length === 0) return true;
+    if (numerosDeRisco(semRotulosDeRequisito(texto)).length === 0) return true;
   }
 
-  /*
-    Mostra o texto barrado. Sem isso, "descartei porque falou de valor" é
-    impossível de investigar — passei três rodadas de teste adivinhando qual
-    palavra tinha disparado o gatilho.
-
-    Vai só pro terminal, que é a máquina do consultor e já mostra as
-    mensagens dos clientes na íntegra. NÃO vai pro diário: aquele é gravado
-    no banco, e é justamente onde valor não pode entrar.
-  */
   log.alerta(
     `Rascunho descartado: a IA escreveu sobre valor (${motivo}).\n   texto: ${texto.replace(/\n/g, " ").slice(0, 160)}`
   );
   return false;
 }
 
-/*
-  Caso 3 — falta informação do CLIENTE, não do consultor.
-
-  O QUE pedir vem de requisitos.js, em código: o modelo não escolhe o
-  documento, ele só embrulha o pedido no tom certo. Se o modelo falhar,
-  quem chamou manda o pedido cru — que já é uma frase inteira e correta.
-
-  Nenhum número entra aqui, então esta é a única saída do redator que pode
-  responder a uma pergunta de dinheiro sem furar a regra de ouro: ela não
-  responde a pergunta, ela pede o que falta pra poder responder.
-*/
 export async function escreverPedido({
   pedido,
   mensagemCliente,
@@ -204,21 +115,10 @@ export async function escreverPedido({
   exemplos,
   manual = "",
   memoria = "",
+  tomCliente = "neutro",
+  perguntasAbertas = [],
+  historicoRespostasBot = [],
 }) {
-  /*
-    "Me manda o extrato de margem" contém a palavra "margem", que é gatilho
-    de dinheiro. Qualquer texto que o modelo escrevesse em cima disso seria
-    descartado pelo guarda logo abaixo — e o que sairia é o pedido cru, que
-    já está aqui.
-
-    Medido no teste de ponta a ponta: 90 segundos de geração indo direto
-    pro lixo, toda vez que o bot precisa pedir a margem.
-
-    Afrouxar o guarda pra deixar esse caso passar foi tentado e descartado:
-    o mesmo afrouxamento deixaria passar "sua margem hoje é de R$ 800".
-    Não dá pra distinguir pelo motivo do gatilho. Então a saída é não gastar
-    a chamada — a mensagem que o cliente recebe é exatamente a mesma.
-  */
   if (checarGatilhos(pedido).travou) {
     if (/documento|comprovante|contracheque/i.test(pedido)) {
       return pedido;
@@ -227,12 +127,19 @@ export async function escreverPedido({
     return null;
   }
 
+  const blocoTom = tomCliente && tomCliente !== "neutro" ? `\nTOM DO CLIENTE: ${tomCliente}. Adapte o ritmo e a simpatia com naturalidade.\n` : "";
+  const blocoDuvidas = perguntasAbertas?.length
+    ? `\nDÚVIDAS ABERTAS (responda antes de avançar se houver): ${perguntasAbertas.join("; ")}\n`
+    : "";
+
   const textoCru = await escrever({
     sistema:
-      `Você é o próprio consultor de crédito consignado no WhatsApp. Escreva na primeira pessoa.\n` +
+      `Você é o próprio consultor de crédito consignado no WhatsApp (estilo do Ryan, CapitalCred). Escreva na primeira pessoa.\n` +
       montarManual(manual) +
       (memoria ? `\n${memoria}\n` : "") +
-      `\n${DIRETRIZES_DE_PERSUASAO}\n\n` +
+      blocoTom +
+      blocoDuvidas +
+      `\n${PERSONALIDADE_COMERCIAL_VEZ}\n\n${DIRETRIZES_DE_PERSUASAO}\n\n` +
       `O cliente perguntou algo que você só consegue responder depois de receber uma informação dele.\n` +
       `Diga que consegue conferir e peça a informação. Em uma frase, sem rodeio.\n` +
       `NÃO prometa valor, não diga que "vai dar certo", não estime nada.\n\n` +
@@ -242,19 +149,20 @@ export async function escreverPedido({
       (contexto ? `Conversa até agora:\n${contexto}\n\n` : "") +
       `O cliente${nomeCliente ? ` (${nomeCliente})` : ""} disse: "${mensagemCliente}"\n\n` +
       `O QUE VOCÊ PRECISA PEDIR: "${pedido}"\n\n` +
-      `Peça apenas esse item de forma natural e curta, sem escolhas forçadas.\n\n` +
+      `Peça apenas esse item de forma natural e curta, sem escolhas forçadas e sem repetir frases já usadas.\n\n` +
       `Escreva a mensagem de WhatsApp.`,
     temperatura: 0.7,
   });
 
   const texto = limparFormatacaoWhatsApp(textoCru);
-  return seguro(texto) ? texto : null;
+  if (!seguro(texto)) return null;
+  if (ehRespostaRepetitiva(texto, historicoRespostasBot, 0.85)) {
+    log.info("Pedido descartado por repetição textual excessiva.");
+    return null;
+  }
+  return texto;
 }
 
-/*
-  Caso 1 — pergunta simples, que o bot da conta sozinho.
-  Devolve o texto do rascunho, ou null se ele nao souber responder sem chutar.
-*/
 export async function escreverResposta({
   mensagemCliente,
   nomeCliente,
@@ -263,69 +171,66 @@ export async function escreverResposta({
   manual = "",
   memoria = "",
   consultas = "",
+  tomCliente = "neutro",
+  perguntasAbertas = [],
+  historicoRespostasBot = [],
+  decisaoComercial = null,
 }) {
-  /*
-    `consultas` é o que as ferramentas trouxeram para ESTA mensagem — o
-    trecho do manual que fala do assunto, o que ainda falta do cliente, o
-    aviso de que a simulação não está disponível.
+  const blocoTom = tomCliente && tomCliente !== "neutro" ? `\nTOM DO CLIENTE: ${tomCliente}. Adapte o ritmo e o nível de detalhe (espelhamento de sintaxe).\n` : "";
+  const blocoDecisao = decisaoComercial
+    ? `\nCÉREBRO COMERCIAL ATIVO:\n` +
+      `- Temperatura: ${decisaoComercial.temperatura || "MORNO"} | Estado: ${decisaoComercial.estadoOperacional || "qualificacao"} | Canal sugerido: ${decisaoComercial.canalSugerido || "texto"}\n` +
+      `- Próxima Melhor Ação (NBA): ${decisaoComercial.nba || "esclarecer dúvida"}\n` +
+      (decisaoComercial.protocoloObjecao === "validar_normalizar_isolar"
+        ? `- Use Protocolo de Isolamento: Validar -> Normalizar -> Isolar/Resolver com canais oficiais do Santander (sem pressão e sem ameaçar fechamento).\n`
+        : "") +
+      (decisaoComercial.sinaisCompra?.length
+        ? `- Sinais de compra detectados: ${decisaoComercial.sinaisCompra.join(", ")}. Facilite o próximo passo!\n`
+        : "")
+    : "";
+  const blocoDuvidas = perguntasAbertas?.length
+    ? `\nPERGUNTAS DO CLIENTE AINDA ABERTAS (responda primeiro antes de puxar próximo passo): ${perguntasAbertas.join(" | ")}\n`
+    : "";
+  const blocoEvitar = historicoRespostasBot?.length
+    ? `\nNÃO REPITA frases ou aberturas já enviadas nesta conversa:\n${historicoRespostasBot.slice(-4).map((t) => `- "${String(t).slice(0, 140)}"`).join("\n")}\n`
+    : "";
 
-    Vem separado do manual porque é específico da pergunta: o manual é o
-    que sempre vale, isto é o que importa agora. O modelo pequeno presta
-    mais atenção no que está mais perto da tarefa.
-  */
   const sistema =
-    `Você é o próprio consultor de crédito consignado respondendo seu cliente no WhatsApp. Escreva na primeira pessoa, como ele escreveria.\n` +
+    `Você é o próprio consultor de crédito consignado respondendo seu cliente no WhatsApp (estilo do Ryan, CapitalCred). Escreva na primeira pessoa, como ele escreveria.\n` +
     montarManual(manual) +
     (consultas ? `\nSOBRE ESTA PERGUNTA, especificamente:\n${consultas.trim()}\n` : "") +
     (memoria ? `\n${memoria}\nNunca pergunte de novo algo que já está aí.\n` : "") +
-    `\n${DIRETRIZES_DE_PERSUASAO}\n\n${COMO_ELE_ESCREVE}\n\n${REGRA_DE_OURO}`;
+    blocoTom +
+    blocoDecisao +
+    blocoDuvidas +
+    blocoEvitar +
+    `\n${PERSONALIDADE_COMERCIAL_VEZ}\n\n${DIRETRIZES_DE_PERSUASAO}\n\n${COMO_ELE_ESCREVE}\n\n${REGRA_DE_OURO}`;
 
   const prompt =
     `${montarExemplos(exemplos)}\n` +
     (contexto ? `Conversa até agora:\n${contexto}\n\n` : "") +
     `Agora responda esta mensagem${nomeCliente ? ` de ${nomeCliente}` : ""}: "${mensagemCliente}"`;
 
-  /*
-    O que as consultas trouxeram conta como fonte permitida de número pelo
-    mesmo motivo que o manual conta: saiu da tabela `conhecimento`, que
-    quem escreveu foi o consultor. Nada aqui vem do modelo.
-  */
   const fontes = { manual: `${manual}\n${consultas}` };
 
   const primeiraCru = await escrever({ sistema, prompt, temperatura: 0.7 });
   const primeira = limparFormatacaoWhatsApp(primeiraCru);
-  if (seguro(primeira, fontes)) return primeira;
+  if (seguro(primeira, fontes) && !ehRespostaRepetitiva(primeira, historicoRespostasBot, 0.85)) return primeira;
 
-  /*
-    ================================================================
-    UMA SEGUNDA CHANCE, E SÓ UMA
-
-    O guarda recusou. Na maioria das vezes não é porque a resposta
-    estava errada — é porque o modelo escolheu uma palavra de dinheiro
-    que estava no manual. Medido: perguntando "quanto tempo demora pra
-    cair", dez tentativas passaram e a décima primeira mencionou margem.
-    É variação de temperatura, não erro de raciocínio.
-
-    Perguntar de novo custa ~500ms no Groq e converte um handoff em
-    resposta. O que NÃO muda é o guarda: a segunda tentativa passa
-    exatamente pelo mesmo crivo, e se ela também tocar em dinheiro, o
-    caso é do consultor.
-
-    Duas e pronto. Insistir até passar seria rolar o dado até dar o
-    número que eu quero — e aí o guarda vira decoração.
-  */
   if (primeiraCru === null) return null;
 
+  const avisoSegunda = ehRespostaRepetitiva(primeira, historicoRespostasBot, 0.85)
+    ? "a resposta anterior ficou repetitiva demais em relação às mensagens já enviadas. Reescreva com outras palavras, mais natural e direta."
+    : "a resposta anterior foi recusada por tocar em valor, parcela, saldo ou margem. Responda de novo SEM citar nenhuma dessas coisas.";
+
   const segundaCru = await escrever({
-    sistema:
-      `${sistema}\n\nIMPORTANTE: a resposta anterior foi recusada por tocar em ` +
-      `valor, parcela, saldo ou margem. Responda de novo SEM citar nenhuma dessas coisas.`,
+    sistema: `${sistema}\n\nIMPORTANTE: ${avisoSegunda}`,
     prompt,
-    temperatura: 0.2,
+    temperatura: 0.35,
   });
 
   const segunda = limparFormatacaoWhatsApp(segundaCru);
-  if (seguro(segunda, fontes)) {
+  if (seguro(segunda, fontes) && !ehRespostaRepetitiva(segunda, historicoRespostasBot, 0.9)) {
     log.info("Segunda tentativa passou no guarda.");
     return segunda;
   }
@@ -333,13 +238,6 @@ export async function escreverResposta({
   return null;
 }
 
-/*
-  Caso 2 — o consultor respondeu a pendencia no painel e agora o bot embrulha
-  a resposta dele numa mensagem no tom dele.
-
-  Aqui numero PODE aparecer, mas so o que ele escreveu. Por isso o prompt
-  repete o dado cru e manda copiar exatamente.
-*/
 export async function escreverComResposta({
   mensagemCliente,
   respostaDoConsultor,
@@ -347,13 +245,17 @@ export async function escreverComResposta({
   exemplos,
   manual = "",
   memoria = "",
+  tomCliente = "neutro",
+  historicoRespostasBot = [],
 }) {
+  const blocoTom = tomCliente && tomCliente !== "neutro" ? `\nTOM DO CLIENTE: ${tomCliente}.\n` : "";
   const textoCru = await escrever({
     sistema:
-      `Você é o próprio consultor de crédito consignado respondendo seu cliente no WhatsApp. Escreva na primeira pessoa, como ele escreveria.\n` +
+      `Você é o próprio consultor de crédito consignado respondendo seu cliente no WhatsApp (estilo do Ryan, CapitalCred). Escreva na primeira pessoa, como ele escreveria.\n` +
       montarManual(manual) +
       (memoria ? `\n${memoria}\n` : "") +
-      `\n${DIRETRIZES_DE_PERSUASAO}\n\n` +
+      blocoTom +
+      `\n${PERSONALIDADE_COMERCIAL_VEZ}\n\n${DIRETRIZES_DE_PERSUASAO}\n\n` +
       `O DADO abaixo foi conferido pelo consultor no sistema do banco. Copie os números dele EXATAMENTE como estão escritos. Não arredonde, não recalcule, não acrescente nenhum número novo, não converta formato.\n\n` +
       `NÃO ENCURTE O DADO. Se ele cita quatro documentos, sua mensagem cita os quatro. Não escolha um "pra começar", não deixe nenhum "pra depois", não resuma. Aqui a regra de pedir uma coisa por vez NÃO vale: quem decidiu o que pedir foi o consultor, e ele já decidiu.\n\n` +
       `NUNCA afirme que aquilo é tudo — nada de "só isso", "mais nada", "é só". Você não sabe o que o banco exige; quem sabe é o consultor, e ele só disse o que está no DADO.\n\n` +
@@ -371,35 +273,15 @@ export async function escreverComResposta({
 
   const texto = limparFormatacaoWhatsApp(textoCru);
 
-  /*
-    ==================================================================
-    A IA NÃO PODE ENCURTAR NEM COMPLETAR A SUA RESPOSTA
-
-    O consultor digitou "preciso de: documento com foto, comprovante de
-    endereço, contracheque atualizado e agência/conta" e o que saiu foi
-    "Me manda uma foto do seu documento pra começar." Três documentos
-    sumiram. Na mensagem seguinte a IA ainda afirmou "Sim, só isso" —
-    inventando um requisito que contradizia a própria resposta que
-    recebeu. O cliente respondeu "tenho certeza que o banco não pede só
-    isso" e parou de responder.
-
-    A instrução acima pede pra não fazer isso. Instrução não segura
-    sozinha: já existia uma mandando copiar os números exatos, e ela vale
-    porque existe CONFERÊNCIA depois. Para itens de lista não existia
-    nenhuma, e o modelo descartava em silêncio.
-
-    Reprovando aqui, sai a resposta crua do consultor. Ela é feia —
-    "preciso de: documento com foto, comprovante..." — e é completa e
-    verdadeira. Entre bonita e errada e feia e certa, foi a bonita e
-    errada que fez o cliente desistir.
-    ==================================================================
-  */
   const sumiu = oQueSumiuDaResposta(texto, respostaDoConsultor);
   const inventouQueETudo = afirmouSerTudoSemBase(texto, respostaDoConsultor);
 
-  // Se a IA falhar aqui, o proprio texto do consultor vira o rascunho.
-  // Ele escreveu, ele confere na tela de Rascunhos, ninguem fica esperando.
-  if (!seguro(texto, { permitirNumeros: true }) || sumiu.length || inventouQueETudo) {
+  if (
+    !seguro(texto, { permitirNumeros: true }) ||
+    sumiu.length ||
+    inventouQueETudo ||
+    ehRespostaRepetitiva(texto, historicoRespostasBot, 0.92)
+  ) {
     const porque = sumiu.length
       ? `a IA descartou o que você pediu: ${sumiu.join(", ")}`
       : inventouQueETudo
@@ -408,20 +290,12 @@ export async function escreverComResposta({
           ? "a IA não respondeu"
           : /n[aã]o[\s_]*sei/i.test(texto)
             ? "a IA disse que não sabe"
-            : "a IA escreveu curto demais";
+            : "a IA escreveu curto demais ou repetitivo";
     log.alerta(`Rascunho pela sua resposta crua (${porque}).`);
     return respostaDoConsultor;
   }
 
-  /*
-    Conferencia de procedencia: TODO numero do rascunho tem que estar na
-    resposta do consultor ou na pergunta do cliente. Foi assim que a
-    simulacao pegou o modelo transformando "parcela de 210" em
-    "210x de R$ 29,90" — inventando o 29,90 no meio do caminho.
-  */
-  // O manual entra como fonte permitida: CNPJ e afins sao fatos da empresa,
-  // nao numeros inventados no meio da conversa.
-  const inventados = conferir(texto, respostaDoConsultor, mensagemCliente, manual);
+  const inventados = conferir(texto, respostaDoConsultor);
   if (inventados.length) {
     log.alerta(
       `Rascunho recusado: a IA inventou ${inventados.join(", ")}. Usando a sua resposta como está.`

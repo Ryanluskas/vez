@@ -5,6 +5,9 @@ import { chavesDoSupabase, temChaves } from "./ambiente";
 /* Telas que existem sem estar logado. */
 const PUBLICAS = ["/entrar", "/criar-conta", "/auth"];
 
+/* Rotas server-to-server que fazem sua própria autenticação por segredo HMAC/Bearer. */
+const ROTAS_API_AUTENTICACAO_PROPRIA = ["/api/integracoes/bot-master"];
+
 /*
   Renova a sessao do Supabase a cada request e barra o que e privado.
   Isso e a primeira porta, nao a unica: cada Server Action confere o usuario
@@ -13,6 +16,10 @@ const PUBLICAS = ["/entrar", "/criar-conta", "/auth"];
 export async function atualizarSessao(request: NextRequest) {
   let resposta = NextResponse.next({ request });
   const caminho = request.nextUrl.pathname;
+
+  if (ROTAS_API_AUTENTICACAO_PROPRIA.some((rota) => caminho === rota)) {
+    return resposta;
+  }
 
   // Sem chaves nao existe produto: manda todo mundo pra tela que ensina
   // a configurar, em vez de estourar 500 em cada rota.

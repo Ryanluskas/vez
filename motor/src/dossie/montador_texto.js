@@ -48,9 +48,9 @@ CONTA CORRENTE: ${dados.bancario?.conta || "A CONFIRMAR"}
 CHAVE PIX: ${dados.bancario?.pix || dados.cpf || "CPF DO TITULAR"}
 
 *CONDIÇÕES COMERCIAIS REFIN*
-TAXA ATUALIZADA: 1,40% a.m.
-PRAZO REFIN: 120 meses
-PARCELA MENSAL: ${parcelaFormatada} (MANTIDA SEM AUMENTO)
+TAXA DA PROPOSTA: ${dados.taxaProposta || "A CONFIRMAR"}
+PRAZO REFIN: ${dados.prazo || "A CONFIRMAR"}
+PARCELA MENSAL: ${parcelaFormatada}
 VALOR TOTAL LIBERADO: ${comoDinheiro(divisao.valorTotal)}
 REGRA DE DIVISÃO: ${divisao.regra}
 - VALOR LÍQUIDO CLIENTE: ${divisao.clienteFormatado} (${divisao.percentualCliente}%)

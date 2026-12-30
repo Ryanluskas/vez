@@ -81,7 +81,7 @@ const BASE = {
 };
 
 const comMemoria = (extra = {}) => ({ ...BASE, ...extra });
-const comValorDe = (de) => comMemoria({ simulacao: { valor: "R$ 4.200", parcela: "R$ 380", de } });
+const comValorDe = (de) => comMemoria({ simulacao: { valor: "R$ 4.200", parcela: "R$ 380", de, expiraEm: new Date(Date.now() + 86400000).toISOString() } });
 
 /* ================================================================
    1-4. As quatro combinações de referência × valor

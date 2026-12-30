@@ -160,6 +160,18 @@ function criarAmbienteIntegracao() {
 
       if (tabela === "rascunhos") {
         return {
+          select() {
+            const filtros = {};
+            const consulta = {
+              eq(campo, valor) { filtros[campo] = [valor]; return consulta; },
+              in(campo, valores) { filtros[campo] = valores; return consulta; },
+              then(resolve) {
+                const data = rascunhos.filter((r) => Object.entries(filtros).every(([campo, valores]) => valores.includes(r[campo])));
+                return resolve({ data, error: null });
+              },
+            };
+            return consulta;
+          },
           async insert(r) {
             const novo = { id: `rasc_${rascunhos.length + 1}`, ...r };
             rascunhos.push(novo);
