@@ -232,6 +232,8 @@ export function buscarContextoCampanha(telefone, diretorioBase = obterDiretorioB
 
   return {
     pertenceCampanha: true,
+    abordagemEnviada: Boolean(registroEnvio),
+    apenasImportado: Boolean(!registroEnvio && registroDados),
     telefone,
     telefoneCampanha: chaveEncontrada || registroDados?.telefone || telefone,
     campanha: {

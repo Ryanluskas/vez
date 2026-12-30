@@ -4,6 +4,7 @@ import { idsMensagensEnviadasPorVez } from "../escuta.js";
 import { calcularReducaoCapitalCred } from "../lista.js";
 import { log } from "../log.js";
 import { eventoTemGrupo, extrairGrupoEvolution, extrairGrupoWaha } from "../allana/recepcao.js";
+import { classificarAutoriaWebhook } from "./autoria.js";
 
 /*
   ============================================================================
@@ -93,7 +94,41 @@ export function criarServidorWebhook({
 }) {
   const jaVi = criarMemoriaDeEventos();
   const filasPorChat = new Map();
+  const ultimoTimestampPorChat = new Map();
   let servidor = null;
+
+  async function cancelarAutomacoesPendentes(idConversa, motivo) {
+    const agoraIso = new Date().toISOString();
+    try {
+      await supabase
+        .from("rascunhos")
+        .update({ status: "descartado", erro_envio: motivo })
+        .eq("id_conversa", idConversa)
+        .in("status", ["pendente", "aprovado"])
+        .is("enviado_em", null);
+    } catch {}
+    try {
+      await supabase
+        .from("solicitacoes_followup")
+        .update({ status: "cancelada", rejeicao_motivo: motivo, atualizado_em: agoraIso })
+        .eq("id_conversa", idConversa)
+        .in("status", ["pendente", "aprovada"])
+        .is("enviado_em", null);
+    } catch {}
+  }
+
+  function ehMensagemForaDeOrdem(chaveChat, timestampMs) {
+    const ts = Number(timestampMs) || 0;
+    if (ts <= 0) return false;
+    const ultimo = ultimoTimestampPorChat.get(chaveChat) || 0;
+    if (ultimo > 0 && ts < ultimo - 5_000) {
+      return true;
+    }
+    if (ts > ultimo) {
+      ultimoTimestampPorChat.set(chaveChat, ts);
+    }
+    return false;
+  }
 
   function extrairIdSeguro(rawId) {
     if (!rawId) return "";
@@ -294,23 +329,27 @@ export function criarServidorWebhook({
           // Se já tratada anteriormente no banco de dados (persistência deduplicada por 23505), não reprocessa
           if (conversa.jaVista) return;
 
-          // Se enviada pelo próprio consultor no WhatsApp
+          // Se enviada pelo próprio consultor no WhatsApp — correlação estrita de autoria (ZERO igualdade de texto - P0-4)
           if (fromMe) {
-            const ultimaMsgAntes =
-              conversa.ultima_mensagem_anterior !== undefined
-                ? conversa.ultima_mensagem_anterior
-                : conversa.ultima_mensagem;
-            const ehEnvioDoVez =
-              (idMensagem && idsMensagensEnviadasPorVez.has(idMensagem)) ||
-              (ultimaMsgAntes && texto && ultimaMsgAntes.trim() === texto.trim());
+            const autoria = await classificarAutoriaWebhook({
+              supabase,
+              userId: conversa.user_id ?? null,
+              fromMe: true,
+              idMensagem: idMensagem || null,
+              idConexao,
+              remoteJid,
+              idsEnviadosEmMemoria: idsMensagensEnviadasPorVez,
+            });
 
-            if (ehEnvioDoVez) {
-              log.info(`[${apelido}] Mensagem disparada pelo próprio Vez (${idMensagem || "texto"}); mantendo autonomia.`);
+            if (autoria.acao === "ignorar_envio_proprio" || autoria.acao === "ignorar_abordagem_master") {
+              log.info(`[${apelido}] Envio correlacionado como ${autoria.origem} (${autoria.motivo}); mantendo autonomia.`);
               return;
             }
 
             // Se o consultor digitou uma simulação no WhatsApp (ex: "Libera 7600" ou "libera 8000"):
-            const matchSimulacao = (texto || "").match(/\b(?:libera|libera[cç][aã]o|valor)\s*[:=]?\s*(?:r\$)?\s*(\d+[\d.,]*)/i);
+            const matchSimulacao = autoria.origem === "RYAN_HUMANO"
+              ? (texto || "").match(/\b(?:libera|libera[cç][aã]o|valor)\s*[:=]?\s*(?:r\$)?\s*(\d+[\d.,]*)/i)
+              : null;
             if (matchSimulacao && fluxo?.memoria) {
               const calculo = calcularReducaoCapitalCred(matchSimulacao[1]);
               if (calculo && calculo.cliente > 0) {
@@ -351,29 +390,41 @@ export function criarServidorWebhook({
               }
             }
 
-            // Se for início de contato, prospecção ou primeiro atendimento, o envio de abertura do consultor NÃO trava o bot
+            // Qualquer envio manual do Ryan (ou autoria DESCONHECIDO) pausa o bot imediatamente
+            // e cancela rascunhos/follow-ups automáticos pendentes.
             const ehInicioOuProspeccao =
-              conversa.etapa === "novo_contato" ||
-              conversa.etapa === "primeiro_atendimento" ||
-              conversa.etapa === "prospeccao" ||
-              conversa.etapa === "novo" ||
-              conversa.etapa === "perdido";
+              autoria.origem === "RYAN_HUMANO" &&
+              (conversa.etapa === "novo_contato" ||
+                conversa.etapa === "primeiro_atendimento" ||
+                conversa.etapa === "prospeccao" ||
+                conversa.etapa === "novo" ||
+                conversa.etapa === "perdido");
 
-            if (!ehInicioOuProspeccao && !conversa.so_voce) {
+            if (autoria.acao === "pausar_revisao" || (!ehInicioOuProspeccao && !conversa.so_voce)) {
               await supabase
                 .from("conversas")
                 .update({
                   so_voce: true,
-                  estagio: "aguardando_cliente",
+                  estagio: "aguardando_voce",
                   atualizado_em: new Date().toISOString(),
                 })
                 .eq("id", conversa.id);
               conversa.so_voce = true;
+              await cancelarAutomacoesPendentes(conversa.id, `cancelado_por_${autoria.origem.toLowerCase()}`);
 
               log.destaque(
-                `[${apelido}] 👤 ${nome ?? telefone}: consultor assumiu conversa via WAHA. Robô pausado para este cliente.`
+                `[${apelido}] 👤 ${nome ?? telefone}: ${autoria.origem} (${autoria.motivo}). Bot pausado e pendências canceladas.`
               );
             }
+            return;
+          }
+
+          if (!idMensagem) {
+            log.info(`[${apelido}] Mensagem recebida sem ID; ignorada.`);
+            return;
+          }
+          if (ehMensagemForaDeOrdem(remoteJid, timestampMsg)) {
+            log.info(`[${apelido}] Mensagem fora de ordem (${idMensagem}); não reprocessada como novo turno.`);
             return;
           }
 
@@ -504,13 +555,14 @@ export function criarServidorWebhook({
         if (await identidadeInterna(remoteJid, msgItem.key.senderPn, msgItem.key.participantPn, msgItem.key.remoteJidAlt, msgItem.key.participantAlt)) continue;
 
         const corrId = idMensagem ? idMensagem.slice(-8) : `msg_${Date.now()}`;
-        await log.comContexto({ correlationId: corrId }, async () => {
-          // Deduplicação estrita de eventos da Evolution (idempotência)
-          if (idMensagem && !jaVi.novo(idMensagem)) {
-            log.info(`[Webhook] Evento repetido ${idMensagem}; ignorado.`);
-            return;
-          }
+        // Deduplicação atômica imediata ANTES de enfileirar (bloqueia entregas simultâneas entre as 4 instâncias)
+        if (idMensagem && !jaVi.novo(idMensagem)) {
+          log.info(`[Webhook] Evento repetido ${idMensagem}; ignorado.`);
+          continue;
+        }
 
+        await executarEmFilaPorChat(remoteJid, () =>
+          log.comContexto({ correlationId: corrId }, async () => {
           const telefone = normalizarTelefone(remoteJid, msgItem);
           if (!telefone) return;
 
@@ -558,25 +610,27 @@ export function criarServidorWebhook({
           // Se já tratada anteriormente, não reprocessa
           if (conversa.jaVista) return;
 
-          // Se enviada pelo próprio consultor no WhatsApp, assume o controle apenas em conversas já avançadas.
-          // Se foi enviada pelo Vez (robô / rascunho aprovado) ou for início/prospecção, não toma controle da conversa.
+          // Se enviada pelo próprio consultor no WhatsApp — correlação estrita de autoria (ZERO igualdade de texto - P0-4)
           if (fromMe) {
-            const ultimaMsgAntes =
-              conversa.ultima_mensagem_anterior !== undefined
-                ? conversa.ultima_mensagem_anterior
-                : conversa.ultima_mensagem;
-            const ehEnvioDoVez =
-              (idMensagem && idsMensagensEnviadasPorVez.has(idMensagem)) ||
-              (ultimaMsgAntes && texto && ultimaMsgAntes.trim() === texto.trim());
+            const autoria = await classificarAutoriaWebhook({
+              supabase,
+              userId: conversa.user_id ?? null,
+              fromMe: true,
+              idMensagem: idMensagem || null,
+              idConexao,
+              remoteJid,
+              idsEnviadosEmMemoria: idsMensagensEnviadasPorVez,
+            });
 
-            if (ehEnvioDoVez) {
-              log.info(`[${apelido}] Mensagem disparada pelo próprio Vez (${idMensagem || "texto"}); mantendo autonomia.`);
+            if (autoria.acao === "ignorar_envio_proprio" || autoria.acao === "ignorar_abordagem_master") {
+              log.info(`[${apelido}] Envio correlacionado como ${autoria.origem} (${autoria.motivo}); mantendo autonomia.`);
               return;
             }
 
             // Se o consultor digitou uma simulação no WhatsApp (ex: "Libera 7600" ou "libera 8000"):
-            // Calcula a redução determinística da CapitalCred e alimenta a memória sem silenciar o robô
-            const matchSimulacao = (texto || "").match(/\b(?:libera|libera[cç][aã]o|valor)\s*[:=]?\s*(?:r\$)?\s*(\d+[\d.,]*)/i);
+            const matchSimulacao = autoria.origem === "RYAN_HUMANO"
+              ? (texto || "").match(/\b(?:libera|libera[cç][aã]o|valor)\s*[:=]?\s*(?:r\$)?\s*(\d+[\d.,]*)/i)
+              : null;
             if (matchSimulacao && fluxo?.memoria) {
               const calculo = calcularReducaoCapitalCred(matchSimulacao[1]);
               if (calculo && calculo.cliente > 0) {
@@ -588,7 +642,6 @@ export function criarServidorWebhook({
                   `[${apelido}] 💰 Simulação informada pelo consultor: Total ${matchSimulacao[1]} -> Cliente ${calculo.clienteFormatado} (${calculo.regra}). Gravado na memória.`
                 );
 
-                // Se houver pendência aberta, encerra
                 try {
                   await supabase
                     .from("pendencias")
@@ -601,7 +654,6 @@ export function criarServidorWebhook({
                     .eq("status", "aberta");
                 } catch {}
 
-                // Envia a proposta com o valor apurado pelo consultor sem inventar condições não informadas
                 try {
                   const primeiroNomeCliente = conversa.nome ? conversa.nome.trim().split(/\s+/)[0] : "";
                   const saudacao = primeiroNomeCliente ? `${primeiroNomeCliente}, ` : "";
@@ -615,31 +667,41 @@ export function criarServidorWebhook({
                   });
                 } catch {}
 
-                // Não bloqueia em so_voce; deixa o funil seguir para o aceite e documentos
                 return;
               }
             }
 
-            // Se for início de contato, prospecção ou primeiro atendimento, o envio de abertura do consultor NÃO trava o bot
+            // Envio manual do Ryan (ou autoria ambígua/DESCONHECIDO) pausa o bot e cancela automações pendentes.
             const ehInicioOuProspeccao =
-              conversa.etapa === "novo_contato" ||
-              conversa.etapa === "primeiro_atendimento" ||
-              conversa.etapa === "prospeccao" ||
-              conversa.etapa === "novo" ||
-              conversa.etapa === "perdido";
+              autoria.origem === "RYAN_HUMANO" &&
+              (conversa.etapa === "novo_contato" ||
+                conversa.etapa === "primeiro_atendimento" ||
+                conversa.etapa === "prospeccao" ||
+                conversa.etapa === "novo" ||
+                conversa.etapa === "perdido");
 
-            if (!ehInicioOuProspeccao && !conversa.so_voce) {
+            if (autoria.acao === "pausar_revisao" || (!ehInicioOuProspeccao && !conversa.so_voce)) {
               await supabase
                 .from("conversas")
                 .update({
                   so_voce: true,
-                  estagio: "aguardando_cliente",
+                  estagio: "aguardando_voce",
                   atualizado_em: new Date().toISOString(),
                 })
                 .eq("id", conversa.id);
               conversa.so_voce = true;
-              log.info(`[${apelido}] 👤 Consultor interagiu manualmente no WhatsApp; controle assumido (so_voce: true).`);
+              await cancelarAutomacoesPendentes(conversa.id, `cancelado_por_${autoria.origem.toLowerCase()}`);
+              log.info(`[${apelido}] 👤 ${autoria.origem} (${autoria.motivo}); bot pausado e rascunhos/follow-ups cancelados.`);
             }
+            return;
+          }
+
+          if (!idMensagem) {
+            log.info(`[${apelido}] Mensagem recebida sem ID; ignorada.`);
+            return;
+          }
+          if (ehMensagemForaDeOrdem(remoteJid, timestampMsg)) {
+            log.info(`[${apelido}] Mensagem fora de ordem (${idMensagem}); não reprocessada como novo turno.`);
             return;
           }
 
@@ -653,7 +715,8 @@ export function criarServidorWebhook({
           if (texto) {
             await fluxo.processarRecebida(conversa, texto, nome);
           }
-        });
+          })
+        );
       }
     }
   }

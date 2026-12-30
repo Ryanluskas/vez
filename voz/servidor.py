@@ -24,11 +24,17 @@ from pydantic import BaseModel, Field
 
 from avaliacao import analisar_dsp, pontuar_tecnico_objetivo, sugerir_ajuste_parametros
 from biblioteca import (
+    FINALIDADES_COMERCIAIS,
+    FINALIDADES_VALIDAS,
     MENSAGENS_FREQUENTES_PADRAO,
+    ROTEIROS_GRAVACOES_NECESSARIAS,
     adicionar_item,
     atualizar_avaliacao,
     buscar_cache_aprovado,
+    definir_original_oficial,
+    esta_rejeitado_no_cache,
     hash_audio_cache,
+    item_explicitamente_aprovado,
     listar_itens,
     obter_preferencias,
     pasta_por_categoria,
@@ -48,7 +54,7 @@ from config import (
     memoria_processo_mb,
     memoria_sistema_livre_mb,
 )
-from conversor import converter_para_ogg_opus
+from conversor import analisar_conversao_wav_vs_ogg, converter_para_ogg_opus
 from motores.base import MotorVozBase
 from motores.gemini_tts_motor import GeminiTTSMotor
 from motores.kokoro_motor import KokoroMotor
@@ -138,6 +144,7 @@ def _executar_sintese_completa(
     executar_stt: bool,
     converter_whatsapp: bool,
     rotulo: str | None = None,
+    finalidade_comercial: str | None = None,
 ) -> dict[str, Any]:
     motor = _garantir_modelo_unico(motor_id)
     perfil = obter_perfil(perfil_id) if perfil_id else None
@@ -167,6 +174,8 @@ def _executar_sintese_completa(
 
     cache_hash = hash_audio_cache(texto, motor_id, voz_final, params_efetivos)
     if usar_cache:
+        if esta_rejeitado_no_cache(cache_hash):
+            raise RuntimeError("Esta síntese exata foi reprovada pelo consultor; use texto ou gere com outra voz/parâmetro.")
         existente = buscar_cache_aprovado(cache_hash)
         if existente:
             return {"cache_hit": True, "item": existente}
@@ -251,11 +260,13 @@ def _executar_sintese_completa(
 
     nome_final_ogg = None
     caminho_final_ogg = None
+    comparacao_conversao = None
     if converter_whatsapp:
         try:
             ogg_path = converter_para_ogg_opus(caminho_final_wav, pasta / f"{item_id}.ogg")
             nome_final_ogg = ogg_path.name
             caminho_final_ogg = str(ogg_path)
+            comparacao_conversao = analisar_conversao_wav_vs_ogg(caminho_final_wav, ogg_path)
         except Exception as exc:
             melhor["dsp"]["aviso_conversao"] = str(exc)[:200]
 
@@ -265,6 +276,7 @@ def _executar_sintese_completa(
             "id": item_id,
             "categoria": categoria,
             "chave_frequente": chave_frequente,
+            "finalidade_comercial": finalidade_comercial if finalidade_comercial in FINALIDADES_VALIDAS else None,
             "rotulo": rotulo,
             "texto": texto,
             "texto_normalizado": normalizar_texto_ptbr(texto),
@@ -294,6 +306,7 @@ def _executar_sintese_completa(
                 "nota_sobre": "Qualidade técnica objetiva (sinal DSP + transcrição STT). Não substitui avaliação humana de naturalidade.",
                 "dsp": melhor["dsp"],
                 "stt": melhor["stt"],
+                "conversao_whatsapp": comparacao_conversao,
                 "tentativas": historico_tentativas,
             },
             "identificacao_sintetica": True,
@@ -317,6 +330,7 @@ class GerarPayload(BaseModel):
     executar_stt: bool = True
     converter_whatsapp: bool = True
     rotulo: str | None = None
+    finalidade_comercial: str | None = None
 
 
 class CompararPayload(BaseModel):
@@ -464,6 +478,7 @@ async def gerar(payload: GerarPayload) -> dict[str, Any]:
                 executar_stt=payload.executar_stt,
                 converter_whatsapp=payload.converter_whatsapp,
                 rotulo=payload.rotulo,
+                finalidade_comercial=payload.finalidade_comercial,
             )
             _FILA_JOBS[job_id]["status"] = "concluido"
             return {"ok": True, "job_id": job_id, **resultado}
@@ -587,10 +602,16 @@ async def upload_original(
     rotulo: str = Form("Áudio original do consultor"),
     texto: str = Form(""),
     chave_frequente: str = Form(""),
+    finalidade_comercial: str = Form("apresentacao"),
+    aprovado_explicitamente: bool = Form(False),
+    oficial: bool = Form(False),
 ) -> dict[str, Any]:
     ext = Path(arquivo.filename or "audio.ogg").suffix.lower()
     if ext not in {".wav", ".ogg", ".mp3", ".m4a", ".webm"}:
         raise HTTPException(status_code=400, detail="Formato não suportado. Use wav, ogg, mp3, m4a ou webm.")
+    fin = (finalidade_comercial or "apresentacao").strip().lower()
+    if fin not in FINALIDADES_VALIDAS:
+        raise HTTPException(status_code=400, detail=f"Finalidade inválida: {fin}")
     conteudo = await arquivo.read()
     if len(conteudo) > 25 * 1024 * 1024:
         raise HTTPException(status_code=413, detail="Arquivo excede 25 MB.")
@@ -602,21 +623,45 @@ async def upload_original(
     waveform = [0.0] * 96
     duracao = 0.0
     sr = 0
+    dsp_res: dict[str, Any] = {"waveform": waveform, "defeitos": []}
     if ext == ".wav":
         try:
             audio, sr = sf.read(str(destino), dtype="float32")
-            dsp = analisar_dsp(audio, sr)
-            waveform = dsp["waveform"]
-            duracao = dsp["duracao_seg"]
+            dsp_res = analisar_dsp(audio, sr)
+            waveform = dsp_res["waveform"]
+            duracao = dsp_res["duracao_seg"]
         except Exception:
             pass
+
+    nome_ogg = None
+    caminho_ogg = None
+    comparacao_conv = None
+    try:
+        ogg_dest = DIR_ORIGINAIS / f"orig_{item_id}.ogg"
+        if ext != ".ogg":
+            ogg_path = await asyncio.to_thread(converter_para_ogg_opus, destino, ogg_dest)
+            nome_ogg = ogg_path.name
+            caminho_ogg = str(ogg_path)
+            if ext == ".wav":
+                comparacao_conv = await asyncio.to_thread(analisar_conversao_wav_vs_ogg, destino, ogg_path)
+        else:
+            nome_ogg = nome
+            caminho_ogg = str(destino)
+    except Exception as exc:
+        dsp_res["aviso_conversao"] = str(exc)[:200]
+
+    status_inicial = "aprovado" if aprovado_explicitamente else "pendente_aprovacao"
+    av_inicial = "natural" if aprovado_explicitamente else None
 
     registro = adicionar_item(
         {
             "id": item_id,
             "categoria": "original",
-            "status": "aprovado",
-            "chave_frequente": chave_frequente.strip() or None,
+            "status": status_inicial,
+            "avaliacao_humana": av_inicial,
+            "oficial": False,
+            "finalidade_comercial": fin,
+            "chave_frequente": chave_frequente.strip() or fin,
             "rotulo": rotulo.strip()[:120],
             "texto": texto.strip(),
             "motor": "original_consultor",
@@ -631,11 +676,116 @@ async def upload_original(
             "tempo_geracao_ms": 0,
             "caminho_wav": str(destino),
             "url_wav": f"/audio/originais/{nome}",
-            "avaliacao_tecnica": {"nota_tecnica": None, "dsp": {"waveform": waveform, "defeitos": []}},
+            "caminho_ogg": caminho_ogg,
+            "url_ogg": f"/audio/originais/{nome_ogg}" if nome_ogg else None,
+            "avaliacao_tecnica": {
+                "nota_tecnica": None,
+                "dsp": dsp_res,
+                "conversao_whatsapp": comparacao_conv,
+            },
             "identificacao_sintetica": False,
         }
     )
+    if oficial and aprovado_explicitamente:
+        atualizado = definir_original_oficial(registro["id"], fin)
+        if atualizado:
+            registro = atualizado
     return {"ok": True, "item": registro}
+
+
+@app.post("/biblioteca/{item_id}/oficial")
+def marcar_original_oficial(item_id: str, finalidade_comercial: str | None = None) -> dict[str, Any]:
+    try:
+        atualizado = definir_original_oficial(item_id, finalidade_comercial)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if not atualizado:
+        raise HTTPException(status_code=404, detail="Item não encontrado.")
+    return {"ok": True, "item": atualizado}
+
+
+@app.get("/qualidade/painel")
+def painel_qualidade() -> dict[str, Any]:
+    itens = listar_itens("todos")
+    originais = [i for i in itens if i.get("categoria") == "original"]
+    sinteticos = [i for i in itens if i.get("categoria") != "original"]
+
+    finalidades_out = []
+    comparacao_3vias = []
+    for f in FINALIDADES_COMERCIAIS:
+        fid = f["id"]
+        roteiro = next((r for r in ROTEIROS_GRAVACOES_NECESSARIAS if r["finalidade"] == fid), None)
+        origs_fin = [o for o in originais if o.get("finalidade_comercial") == fid or o.get("chave_frequente") == fid]
+        orig_oficial = next((o for o in origs_fin if o.get("oficial") and item_explicitamente_aprovado(o)), None)
+        orig_aprovados = [o for o in origs_fin if item_explicitamente_aprovado(o)]
+        orig_pendentes = [o for o in origs_fin if o.get("status") == "pendente_aprovacao"]
+
+        sint_fin = [
+            s
+            for s in sinteticos
+            if s.get("finalidade_comercial") == fid or s.get("chave_frequente") == fid
+        ]
+        sint_aprovado = next((s for s in sint_fin if item_explicitamente_aprovado(s)), None)
+        sint_ref = sint_aprovado or (sint_fin[0] if sint_fin else None)
+
+        finalidades_out.append(
+            {
+                **f,
+                "status_cobertura": "oficial_aprovada"
+                if orig_oficial
+                else ("aprovada_sem_oficial" if orig_aprovados else ("pendente_aprovacao" if orig_pendentes else "falta_gravar")),
+                "oficial": orig_oficial,
+                "originais_aprovados": len(orig_aprovados),
+                "originais_pendentes": len(orig_pendentes),
+                "originais": origs_fin,
+                "sintetico_referencia": sint_ref,
+                "roteiro_sugerido": roteiro,
+            }
+        )
+
+        if orig_oficial or origs_fin or sint_ref:
+            alvo_wpp = orig_oficial or sint_ref or (origs_fin[0] if origs_fin else None)
+            comparacao_3vias.append(
+                {
+                    "finalidade": fid,
+                    "titulo": f["titulo"],
+                    "original": orig_oficial or (origs_fin[0] if origs_fin else None),
+                    "sintetico": sint_ref,
+                    "whatsapp_ogg": {
+                        "id": alvo_wpp.get("id") if alvo_wpp else None,
+                        "origem": "original" if (alvo_wpp and alvo_wpp.get("categoria") == "original") else "sintetico",
+                        "url_ogg": alvo_wpp.get("url_ogg") if alvo_wpp else None,
+                        "metricas": (alvo_wpp.get("avaliacao_tecnica") or {}).get("conversao_whatsapp") if alvo_wpp else None,
+                    }
+                    if alvo_wpp and alvo_wpp.get("url_ogg")
+                    else None,
+                }
+            )
+
+    return {
+        "ok": True,
+        "finalidades": finalidades_out,
+        "comparacao_3vias": comparacao_3vias,
+        "roteiros_necessarios": [
+            r
+            for r in ROTEIROS_GRAVACOES_NECESSARIAS
+            if not any(
+                f["id"] == r["finalidade"] and f["status_cobertura"] == "oficial_aprovada"
+                for f in finalidades_out
+            )
+        ],
+        "resumo": {
+            "total_finalidades": len(FINALIDADES_COMERCIAIS),
+            "oficiais_aprovadas": sum(1 for f in finalidades_out if f["status_cobertura"] == "oficial_aprovada"),
+            "pendentes_aprovacao": sum(1 for f in finalidades_out if f["originais_pendentes"] > 0),
+            "faltam_gravar": sum(1 for f in finalidades_out if f["status_cobertura"] == "falta_gravar"),
+            "sinteticos_rejeitados": sum(
+                1
+                for s in sinteticos
+                if s.get("status") == "rejeitado" or str(s.get("avaliacao_humana") or "").lower() in {"robotico", "rejeitado", "ruim", "descartar"}
+            ),
+        },
+    }
 
 
 @app.post("/biblioteca/pregerar")
@@ -683,7 +833,14 @@ def servir_audio(categoria: str, arquivo: str):
     caminho = (base / arquivo).resolve()
     if base.resolve() not in caminho.parents or not caminho.exists():
         raise HTTPException(status_code=404, detail="Áudio não encontrado.")
-    media = "audio/ogg" if caminho.suffix == ".ogg" else "audio/wav"
+    mapa_media = {
+        ".ogg": "audio/ogg",
+        ".wav": "audio/wav",
+        ".mp3": "audio/mpeg",
+        ".m4a": "audio/mp4",
+        ".webm": "audio/webm",
+    }
+    media = mapa_media.get(caminho.suffix.lower(), "application/octet-stream")
     return FileResponse(str(caminho), media_type=media, filename=arquivo)
 
 

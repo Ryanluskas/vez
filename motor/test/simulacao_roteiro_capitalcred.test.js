@@ -42,9 +42,9 @@ test("Roteiro oficial: Etapa 1 remove frase riscada, respeita transparência e p
   assert.equal(e1.passos.length, 4);
   assert.equal(e1.aguardarRespostaEntrePassos, true);
   assert.doesNotMatch(e1.passos[1].texto, /prazer em falar com voc[eê]/i);
-  assert.match(e1.passos[1].texto, /atendimento do Ryan/i);
+  assert.match(e1.passos[1].texto, /atendimento automatizado do Ryan/i);
   assert.match(e1.passos[1].texto, /Capital Cred/i);
-  assert.doesNotMatch(e1.passos[1].texto, /\bVez\b|automatizad/i);
+  assert.doesNotMatch(e1.passos[1].texto, /\bVez\b/i);
   assert.match(e1.passos[2].texto, /redução de taxa de juros/i);
   assert.match(e1.passos[3].texto, /sem compromisso/i);
   assert.equal(ehAbordagem(`${e1.passos[1].texto} ${e1.passos[2].texto} ${e1.passos[3].texto}`), true);

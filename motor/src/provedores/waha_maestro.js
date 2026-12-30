@@ -308,9 +308,9 @@ export function criarMaestroWaha({
     },
 
     clientePara(idConexao) {
-      const item = idConexao
-        ? instanciasLigadas.get(idConexao)
-        : instanciasLigadas.get("default") || this.qualquerCliente();
+      // Proíbe troca automática para outro número: sem idConexao explícito, falha fechado.
+      if (!idConexao) return null;
+      const item = instanciasLigadas.get(idConexao) ?? null;
 
       if (!item || item.estado !== "conectado") {
         return null;

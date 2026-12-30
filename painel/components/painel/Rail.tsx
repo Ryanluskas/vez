@@ -15,6 +15,7 @@ import {
   Target,
   Bot,
   FlaskConical,
+  Brain,
   AudioLines,
   BookOpen,
   ShieldAlert,
@@ -62,6 +63,7 @@ export function Rail({
   ];
 
   const inteligencia: ItemNav[] = [
+    { href: "/inteligencia-comercial", nome: "Inteligência Comercial", icone: Brain },
     { href: "/laboratorio", nome: "Laboratório", icone: FlaskConical, exato: true },
     { href: "/voz", nome: "Voz e áudios", icone: AudioLines },
     { href: "/conhecimento", nome: "Conhecimento", icone: BookOpen },

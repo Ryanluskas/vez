@@ -148,6 +148,7 @@ test("despacharPendentes envia pedido válido de 3 linhas no piloto, registra ke
       status: "aguardando_envio",
       mensagem_solicitacao_id: null,
     };
+    const operacoes = new Map();
     const supabase = {
       from(tabela) {
         if (tabela === "allana_solicitacoes") {
@@ -156,11 +157,56 @@ test("despacharPendentes envia pedido válido de 3 linhas no piloto, registra ke
               eq: () => ({
                 is: () => ({
                   order: () => ({
-                    limit: async () => ({ data: [pedido], error: null }),
+                    limit: async () => ({
+                      data: pedido.status === "aguardando_envio" && !pedido.mensagem_solicitacao_id ? [{ ...pedido }] : [],
+                      error: null,
+                    }),
                   }),
                 }),
               }),
             }),
+            update(campos) {
+              return {
+                eq: async (_c, val) => {
+                  if (val === pedido.request_id) Object.assign(pedido, campos);
+                  return { error: null };
+                },
+              };
+            },
+          };
+        }
+        if (tabela === "operacoes_envio") {
+          return {
+            select: () => ({
+              eq: (_c, val) => ({
+                maybeSingle: async () => ({ data: operacoes.get(val) || null, error: null }),
+              }),
+            }),
+            insert(row) {
+              return {
+                select: () => ({
+                  maybeSingle: async () => {
+                    if (operacoes.has(row.chave_operacao)) {
+                      return { data: null, error: { code: "23505", message: "duplicate key" } };
+                    }
+                    operacoes.set(row.chave_operacao, { ...row });
+                    return { data: { ...row }, error: null };
+                  },
+                }),
+              };
+            },
+            update(campos) {
+              return {
+                eq: (_c, val) => {
+                  const cur = operacoes.get(val);
+                  if (cur) Object.assign(cur, campos);
+                  return {
+                    eq: async () => ({ error: null }),
+                    select: async () => ({ data: cur ? [cur] : [], error: null }),
+                  };
+                },
+              };
+            },
           };
         }
         return {
@@ -172,6 +218,9 @@ test("despacharPendentes envia pedido válido de 3 linhas no piloto, registra ke
         };
       },
       async rpc(nome, params) {
+        if (nome === "allana_reservar_envio" || nome === "allana_atualizar_despacho") {
+          return { data: null, error: { code: "42883", message: "function does not exist" } };
+        }
         rpcs.push({ nome, params });
         return { data: "pedido_identificado", error: null };
       },

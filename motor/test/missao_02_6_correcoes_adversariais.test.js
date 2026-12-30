@@ -2,6 +2,7 @@ import { describe, it, before, after } from "node:test";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import pg from "pg";
+import { resolverDatabaseUrlM02 } from "./_helpers/pg_pre_socket.js";
 const { Client } = pg;
 
 import {
@@ -25,15 +26,9 @@ import {
 
 import { criarMaestroWaha } from "../src/provedores/waha_maestro.js";
 
-const PG_CONFIG = {
-  host: process.env.PGHOST || "127.0.0.1",
-  port: Number(process.env.PGPORT) || 55486,
-  user: process.env.PGUSER || "auditoria",
-  database: process.env.PGDATABASE || "postgres",
-};
-
 async function criarConexao() {
-  const c = new Client(PG_CONFIG);
+  const connectionString = await resolverDatabaseUrlM02();
+  const c = new Client({ connectionString, connectionTimeoutMillis: 4000 });
   await c.connect();
   return c;
 }

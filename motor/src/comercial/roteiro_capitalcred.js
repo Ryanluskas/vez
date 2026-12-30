@@ -81,7 +81,7 @@ export function montarEtapa1({
   const cumpr = saudacaoPeriodo(periodo);
   const consultor = String(nomeConsultor || "Ryan").trim();
   const ident = assistenteVirtual
-    ? `Você está falando com o atendimento do ${consultor}, consultor financeiro aqui da Capital Cred, juntamente com o ${banco}.`
+    ? `Aqui é o atendimento automatizado do ${consultor}, consultor financeiro da Capital Cred, juntamente com o ${banco}.`
     : `Meu nome é ${consultor}, sou consultor financeiro da Capital Cred, juntamente com o ${banco}.`;
 
   const textoInicial = n ? `${n}, ${cumpr}! Tudo bem?` : `${cumpr.charAt(0).toUpperCase()}${cumpr.slice(1)}! Tudo bem?`;

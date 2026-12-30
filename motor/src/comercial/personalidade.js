@@ -227,17 +227,17 @@ export function apresentacaoAssistente(nomeCliente = null, tom = "neutro", histo
   const candidatas =
     tom === "impaciente"
       ? [
-          `Aqui é do atendimento do Ryan na Capital Cred${voc}. Quer que eu chame o Ryan pra falar direto com você agora?`,
-          `Aqui é o atendimento do Ryan, da Capital Cred${voc}. Se preferir falar direto com ele agora, já chamo ele aqui.`,
+          `Aqui é o atendimento automatizado do Ryan na Capital Cred${voc}. Quer que eu chame o Ryan pra falar direto com você agora?`,
+          `Aqui é o atendimento automatizado do Ryan, da Capital Cred${voc}. Se preferir falar direto com ele agora, é só avisar.`,
         ]
       : tom === "formal" || tom === "desconfiado"
         ? [
-            `Aqui é o atendimento do Ryan, da Capital Cred${voc}, e toda conferência de valores ou conversa direta é com ele mesmo. Quer que eu chame o Ryan aqui agora?`,
-            `Aqui é o atendimento do Ryan na Capital Cred${voc}. Se preferir falar diretamente com ele agora, é só me avisar que eu chamo.`,
+            `Sendo transparente${voc}: aqui é o atendimento automatizado do Ryan, da Capital Cred, e qualquer validação de valores ou conversa direta é com ele mesmo. Quer que eu chame o Ryan?`,
+            `Aqui é o atendimento automatizado do Ryan na Capital Cred${voc}. Se preferir falar diretamente com ele agora, é só me avisar.`,
           ]
         : [
-            `Aqui é do atendimento do Ryan na Capital Cred${voc}. Se preferir falar direto com o Ryan agora, é só me avisar que eu chamo ele aqui!`,
-            `Aqui é o atendimento do Ryan, na Capital Cred${voc}. Quando quiser falar direto com ele, me fala que ele assume na hora. :)`,
+            `Aqui é o atendimento automatizado do Ryan, da Capital Cred${voc}. Se preferir falar direto com ele agora, é só me avisar!`,
+            `Você está falando com o atendimento automatizado do Ryan na Capital Cred${voc}. Quando quiser falar direto com ele, me fala que ele assume. :)`,
           ];
   return escolherVariacaoNaoRepetida(candidatas, historicoBot, semente);
 }

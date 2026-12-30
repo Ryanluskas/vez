@@ -495,10 +495,12 @@ test("SIMULAÇÃO 2: Cliente Desconfiado (Objeção de golpe, CNPJ, segurança d
   // Turno 1: Cliente desconfia de golpe
   const t1 = await sim.enviarMensagemCliente("Boa tarde. Quem é você e de onde tirou meu número? Isso é golpe?");
   
-  // Verificação 1: Bot responde com transparência e dados oficiais
+  // Verificação 1: Bot responde com transparência e segurança (sem inventar CNPJ não homologado)
   assert.ok(
-    t1.respostasBot.some((r) => /53\.093\.082\/0001-22|CapitalCred|biometria\s+facial|nunca\s+cobramos/i.test(r)),
-    "Bot deve fornecer o CNPJ oficial e explicar formalização bancária segura"
+    t1.respostasBot.some((r) =>
+      /Capital\s*Cred|biometria\s+facial|(?:nunca|n[aã]o)\s+cobramos|sem\s+cobran[cç]a\s+antes/i.test(r)
+    ),
+    "Bot deve se identificar como Capital Cred e explicar que não cobra nada antecipado nem pede senha"
   );
 
   // Turno 2: Cliente questiona por que precisa mandar documento pela internet

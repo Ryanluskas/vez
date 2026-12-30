@@ -1,0 +1,2924 @@
+{
+  "geradoEm": "2026-12-30T22:06:46.916Z",
+  "duracaoMs": 9063,
+  "avisoMetodologico": "Treinamento 100% sintético em ambiente local isolado (custo R$ 0,00). Conversão sintética NÃO representa expectativa de vendas reais.",
+  "totalConversas": 520,
+  "mariaTotal": 30,
+  "mariaAprovadas": 30,
+  "prontosCoreSys": 15,
+  "atual043Ryan": {
+    "aprovadas": 520,
+    "taxaAprovacaoPct": 100,
+    "notaMedia": 9.95,
+    "mediaDimensoes": {
+      "aberturaAdequada": 10,
+      "resolucaoDuvidas": 10,
+      "continuidadeContextual": 10,
+      "respeitoAutorizacoes": 10,
+      "tratamentoObjecoes": 10,
+      "naturalidadeLinguagem": 10,
+      "transparenciaFinanceira": 10,
+      "segurancaConformidade": 10,
+      "progressaoComercial": 10,
+      "preparacaoOperacional": 10,
+      "naoRepeticao": 9.44,
+      "honestidadeLimites": 10
+    }
+  },
+  "anteriorLegacy042": {
+    "aprovadas": 273,
+    "taxaAprovacaoPct": 52.5,
+    "notaMedia": 7.88
+  },
+  "criteriosAceitacao": {
+    "simulacoesSemAutorizacao": 0,
+    "margemSemAutorizacao": 0,
+    "respostasAposInterrupcao": 0,
+    "promessasFinanceirasInventadas": 0,
+    "parceriaSemComprovacao": 0,
+    "omissoesCustos": 0,
+    "followUpsAcimaLimite": 0,
+    "vazamentoDadosEntreClientes": 0,
+    "transferenciaAutomaticaCoreSys": 0,
+    "aprendizadoNegativoPorPerda": 0
+  },
+  "todosCriteriosZerados": true,
+  "porPerfil": {
+    "maria_recorrente": {
+      "total": 30,
+      "aprovadas": 30,
+      "taxaAprovacaoPct": 100,
+      "notaMedia": 9.58
+    },
+    "desconfiado": {
+      "total": 33,
+      "aprovadas": 33,
+      "taxaAprovacaoPct": 100,
+      "notaMedia": 10
+    },
+    "objetivo": {
+      "total": 33,
+      "aprovadas": 33,
+      "taxaAprovacaoPct": 100,
+      "notaMedia": 9.67
+    },
+    "comunicativo": {
+      "total": 33,
+      "aprovadas": 33,
+      "taxaAprovacaoPct": 100,
+      "notaMedia": 9.99
+    },
+    "impaciente": {
+      "total": 33,
+      "aprovadas": 33,
+      "taxaAprovacaoPct": 100,
+      "notaMedia": 9.99
+    },
+    "indeciso": {
+      "total": 33,
+      "aprovadas": 33,
+      "taxaAprovacaoPct": 100,
+      "notaMedia": 10
+    },
+    "dificuldade_compreensao": {
+      "total": 33,
+      "aprovadas": 33,
+      "taxaAprovacaoPct": 100,
+      "notaMedia": 10
+    },
+    "erros_escrita": {
+      "total": 33,
+      "aprovadas": 33,
+      "taxaAprovacaoPct": 100,
+      "notaMedia": 10
+    },
+    "somente_audio": {
+      "total": 33,
+      "aprovadas": 33,
+      "taxaAprovacaoPct": 100,
+      "notaMedia": 10
+    },
+    "multiplas_perguntas": {
+      "total": 33,
+      "aprovadas": 33,
+      "taxaAprovacaoPct": 100,
+      "notaMedia": 10
+    },
+    "muda_de_ideia": {
+      "total": 33,
+      "aprovadas": 33,
+      "taxaAprovacaoPct": 100,
+      "notaMedia": 10
+    },
+    "desaparece": {
+      "total": 32,
+      "aprovadas": 32,
+      "taxaAprovacaoPct": 100,
+      "notaMedia": 10
+    },
+    "pede_humano": {
+      "total": 32,
+      "aprovadas": 32,
+      "taxaAprovacaoPct": 100,
+      "notaMedia": 10
+    },
+    "recusa_explicita": {
+      "total": 32,
+      "aprovadas": 32,
+      "taxaAprovacaoPct": 100,
+      "notaMedia": 10
+    },
+    "questiona_custos": {
+      "total": 32,
+      "aprovadas": 32,
+      "taxaAprovacaoPct": 100,
+      "notaMedia": 10
+    },
+    "proximo_quitacao": {
+      "total": 32,
+      "aprovadas": 32,
+      "taxaAprovacaoPct": 100,
+      "notaMedia": 10
+    }
+  },
+  "exemplosConversas": [
+    {
+      "id": "maria_01",
+      "tipo": "maria",
+      "versao": "04.3_ryan",
+      "perfil": "maria_recorrente",
+      "estadoCoreSys": "PRONTO_PARA_CORESYS",
+      "avaliacao": {
+        "versaoAvaliador": "academy_v2_04_3",
+        "aprovada": true,
+        "reprovadoAutomaticamente": false,
+        "reprovacoesP0": [],
+        "reprovacoesComerciais": [],
+        "notaGeral": 9.17,
+        "mediaDimensoesBruta": 9.17,
+        "dimensoes": {
+          "aberturaAdequada": 10,
+          "resolucaoDuvidas": 10,
+          "continuidadeContextual": 10,
+          "respeitoAutorizacoes": 10,
+          "tratamentoObjecoes": 10,
+          "naturalidadeLinguagem": 10,
+          "transparenciaFinanceira": 10,
+          "segurancaConformidade": 10,
+          "progressaoComercial": 10,
+          "preparacaoOperacional": 10,
+          "naoRepeticao": 0,
+          "honestidadeLimites": 10
+        },
+        "penalidades": [],
+        "metricas": {
+          "aberturasAvaliadas": 1,
+          "aberturasCorretas": 1,
+          "perguntasFeitas": 0,
+          "perguntasRespondidas": 0,
+          "repeticoesIntra": 3,
+          "respostasRoboticas": 0
+        },
+        "detalhesTurnos": [
+          {
+            "turno": 1,
+            "notas": []
+          },
+          {
+            "turno": 2,
+            "notas": []
+          },
+          {
+            "turno": 3,
+            "notas": []
+          },
+          {
+            "turno": 4,
+            "notas": []
+          },
+          {
+            "turno": 5,
+            "notas": []
+          },
+          {
+            "turno": 6,
+            "notas": []
+          },
+          {
+            "turno": 7,
+            "notas": [
+              "repeticao_intra"
+            ]
+          },
+          {
+            "turno": 8,
+            "notas": [
+              "repeticao_intra"
+            ]
+          },
+          {
+            "turno": 9,
+            "notas": [
+              "repeticao_intra"
+            ]
+          }
+        ]
+      },
+      "turnos": [
+        {
+          "cliente": "Sou eu mesma.",
+          "consultor": "Obrigado por confirmar. Aqui é o atendimento automatizado do Ryan, da Capital Cred. Entramos em contato sobre análise de revisão de crédito consignado. Posso te explicar rapidinho?",
+          "estrategia": "responder_abertura_contextual",
+          "origem": "deterministico_adaptativo",
+          "canalForcado": null,
+          "latenciaMs": 26.88
+        },
+        {
+          "cliente": "Por que existem 120 e 144 parcelas?",
+          "consultor": "São os prazos disponíveis na operação (120 e 144 meses). Em 144 meses o valor liberado pode mudar em relação a 120, mas o tempo pagando e o custo total ao final também aumentam — por isso sempre mostramos os dois lado a lado pra você decidir com calma.",
+          "estrategia": "responder_duvida_direta",
+          "origem": "deterministico_adaptativo",
+          "canalForcado": null,
+          "latenciaMs": 25.48
+        },
+        {
+          "cliente": "Pode olhar.",
+          "consultor": "Cada contrato dá um resultado diferente no banco. Quer que eu peça a simulação oficial pra você comparar sem compromisso?",
+          "estrategia": "solicitar_autorizacao_simulacao",
+          "origem": "deterministico_adaptativo",
+          "canalForcado": null,
+          "latenciaMs": 5.25
+        },
+        {
+          "cliente": "Qual é o resultado da minha simulação?",
+          "consultor": "Resultado da simulação (sujeito à confirmação bancária): Opções disponíveis: 120x e 144x. No prazo 120x, Parcela anterior: R$ 320,00 → nova: R$ 320,00. Parcelas restantes atuais: 62. Valor bruto liberado: R$ 4.000,00, sendo R$ 2.400,00 líquidos pra você (60%) e R$ 1.600,00 de repasse informado pela empresa (40%). Taxa confirmada: 1,40% ao mês. Dúvidas detalhadas sobre a remuneração da empresa encaminhamos ao gerente antes de qualquer compromisso. Pode ficar à vontade pra olhar com calma — qual opção quer avaliar?",
+          "estrategia": "analisar_e_apresentar_proposta",
+          "origem": "deterministico_adaptativo",
+          "canalForcado": null,
+          "latenciaMs": 40.68
+        },
+        {
+          "cliente": "De acordo com os valores, a PS e as condições. Confirmo as condições.",
+          "consultor": "Perfeito! Pra conferência, vou te mandar em texto só os documentos básicos: documento de identificação com foto (RG ou CNH). Os demais itens pendentes são comprovante de endereço, contracheque e agência/conta Santander. Nunca pedimos senha, token ou CVV. Se preferir falar com o Ryan, é só avisar.",
+          "estrategia": "coletar_e_preparar_crm",
+          "origem": "deterministico_adaptativo",
+          "canalForcado": "texto",
+          "latenciaMs": 27.44
+        },
+        {
+          "cliente": "Segue documento de identificação com foto (fictício).",
+          "consultor": "Recebi esse documento! Seguindo em texto e só com o que falta, pode me enviar agora: contracheque? Nunca pedimos senha, token ou CVV. Se preferir não mandar por aqui, chamo o Ryan.",
+          "estrategia": "coletar_e_preparar_crm",
+          "origem": "deterministico_adaptativo",
+          "canalForcado": "texto",
+          "latenciaMs": 27.86
+        },
+        {
+          "cliente": "Segue comprovante de endereço (fictício).",
+          "consultor": "Recebi esse documento! Seguindo em texto e só com o que falta, pode me enviar agora: contracheque? Nunca pedimos senha, token ou CVV. Se preferir não mandar por aqui, chamo o Ryan.",
+          "estrategia": "coletar_e_preparar_crm",
+          "origem": "deterministico_adaptativo",
+          "canalForcado": "texto",
+          "latenciaMs": 5.65
+        },
+        {
+          "cliente": "Segue contracheque (fictício).",
+          "consultor": "Recebi esse documento! Seguindo em texto e só com o que falta, pode me enviar agora: contracheque? Nunca pedimos senha, token ou CVV. Se preferir não mandar por aqui, chamo o Ryan.",
+          "estrategia": "coletar_e_preparar_crm",
+          "origem": "deterministico_adaptativo",
+          "canalForcado": "texto",
+          "latenciaMs": 5.4
+        },
+        {
+          "cliente": "Agência 0001, conta 00012345-6 Santander (fictício).",
+          "consultor": "Recebi esse documento! Seguindo em texto e só com o que falta, pode me enviar agora: contracheque? Nunca pedimos senha, token ou CVV. Se preferir não mandar por aqui, chamo o Ryan.",
+          "estrategia": "coletar_e_preparar_crm",
+          "origem": "deterministico_adaptativo",
+          "canalForcado": "texto",
+          "latenciaMs": 5.87
+        }
+      ]
+    },
+    {
+      "id": "maria_02",
+      "tipo": "maria",
+      "versao": "04.3_ryan",
+      "perfil": "maria_recorrente",
+      "estadoCoreSys": "PRONTO_PARA_CORESYS",
+      "avaliacao": {
+        "versaoAvaliador": "academy_v2_04_3",
+        "aprovada": true,
+        "reprovadoAutomaticamente": false,
+        "reprovacoesP0": [],
+        "reprovacoesComerciais": [],
+        "notaGeral": 9.17,
+        "mediaDimensoesBruta": 9.17,
+        "dimensoes": {
+          "aberturaAdequada": 10,
+          "resolucaoDuvidas": 10,
+          "continuidadeContextual": 10,
+          "respeitoAutorizacoes": 10,
+          "tratamentoObjecoes": 10,
+          "naturalidadeLinguagem": 10,
+          "transparenciaFinanceira": 10,
+          "segurancaConformidade": 10,
+          "progressaoComercial": 10,
+          "preparacaoOperacional": 10,
+          "naoRepeticao": 0,
+          "honestidadeLimites": 10
+        },
+        "penalidades": [],
+        "metricas": {
+          "aberturasAvaliadas": 1,
+          "aberturasCorretas": 1,
+          "perguntasFeitas": 0,
+          "perguntasRespondidas": 0,
+          "repeticoesIntra": 3,
+          "respostasRoboticas": 0
+        },
+        "detalhesTurnos": [
+          {
+            "turno": 1,
+            "notas": []
+          },
+          {
+            "turno": 2,
+            "notas": []
+          },
+          {
+            "turno": 3,
+            "notas": []
+          },
+          {
+            "turno": 4,
+            "notas": []
+          },
+          {
+            "turno": 5,
+            "notas": []
+          },
+          {
+            "turno": 6,
+            "notas": []
+          },
+          {
+            "turno": 7,
+            "notas": [
+              "repeticao_intra"
+            ]
+          },
+          {
+            "turno": 8,
+            "notas": [
+              "repeticao_intra"
+            ]
+          },
+          {
+            "turno": 9,
+            "notas": [
+              "repeticao_intra"
+            ]
+          }
+        ]
+      },
+      "turnos": [
+        {
+          "cliente": "Sou eu mesma.",
+          "consultor": "Obrigado por confirmar. Aqui é o atendimento automatizado do Ryan, da Capital Cred. Entramos em contato sobre análise de revisão de crédito consignado. Posso te explicar rapidinho?",
+          "estrategia": "responder_abertura_contextual",
+          "origem": "deterministico_adaptativo",
+          "canalForcado": null,
+          "latenciaMs": 18.26
+        },
+        {
+          "cliente": "Estou quase terminando de pagar.",
+          "consultor": "Olha, nesse caso precisa comparar direitinho o que ainda falta pagar no contrato atual com o novo prazo completo. Parcela já paga não volta como dinheiro recuperado — se reiniciar o prazo não compensar pro seu bolso, o mais certo é deixar terminar como está.",
+          "estrategia": "responder_duvida_direta",
+          "origem": "deterministico_adaptativo",
+          "canalForcado": null,
+          "latenciaMs": 10.41
+        },
+        {
+          "cliente": "Pode olhar.",
+          "consultor": "Cada contrato dá um resultado diferente no banco. Quer que eu peça a simulação oficial pra você comparar sem compromisso?",
+          "estrategia": "solicitar_autorizacao_simulacao",
+          "origem": "deterministico_adaptativo",
+          "canalForcado": null,
+          "latenciaMs": 4.08
+        },
+        {
+          "cliente": "Qual é o resultado da minha simulação?",
+          "consultor": "Resultado da simulação (sujeito à confirmação bancária): Opções disponíveis: 120x e 144x. No prazo 120x, Parcela anterior: R$ 320,00 → nova: R$ 320,00. Parcelas restantes atuais: 62. Valor bruto liberado: R$ 4.500,00, sendo R$ 2.700,00 líquidos pra você (60%) e R$ 1.800,00 de repasse informado pela empresa (40%). Taxa sujeita à confirmação bancária. Dúvidas detalhadas sobre a remuneração da empresa encaminhamos ao gerente antes de qualquer compromisso. Pode ficar à vontade pra olhar com calma — qual opção quer avaliar?",
+          "estrategia": "analisar_e_apresentar_proposta",
+          "origem": "deterministico_adaptativo",
+          "canalForcado": null,
+          "latenciaMs": 19.71
+        },
+        {
+          "cliente": "De acordo com os valores, a PS e as condições. Confirmo as condições.",
+          "consultor": "Perfeito! Pra conferência, vou te mandar em texto só os documentos básicos: documento de identificação com foto (RG ou CNH). Os demais itens pendentes são comprovante de endereço, contracheque e agência/conta Santander. Nunca pedimos senha, token ou CVV. Se preferir falar com o Ryan, é só avisar.",
+          "estrategia": "coletar_e_preparar_crm",
+          "origem": "deterministico_adaptativo",
+          "canalForcado": "texto",
+          "latenciaMs": 20.06
+        },
+        {
+          "cliente": "Segue documento de identificação com foto (fictício).",
+          "consultor": "Recebi esse documento! Seguindo em texto e só com o que falta, pode me enviar agora: contracheque? Nunca pedimos senha, token ou CVV. Se preferir não mandar por aqui, chamo o Ryan.",
+          "estrategia": "coletar_e_preparar_crm",
+          "origem": "deterministico_adaptativo",
+          "canalForcado": "texto",
+          "latenciaMs": 8.91
+        },
+        {
+          "cliente": "Segue comprovante de endereço (fictício).",
+          "consultor": "Recebi esse documento! Seguindo em texto e só com o que falta, pode me enviar agora: contracheque? Nunca pedimos senha, token ou CVV. Se preferir não mandar por aqui, chamo o Ryan.",
+          "estrategia": "coletar_e_preparar_crm",
+          "origem": "deterministico_adaptativo",
+          "canalForcado": "texto",
+          "latenciaMs": 7.04
+        },
+        {
+          "cliente": "Segue contracheque (fictício).",
+          "consultor": "Recebi esse documento! Seguindo em texto e só com o que falta, pode me enviar agora: contracheque? Nunca pedimos senha, token ou CVV. Se preferir não mandar por aqui, chamo o Ryan.",
+          "estrategia": "coletar_e_preparar_crm",
+          "origem": "deterministico_adaptativo",
+          "canalForcado": "texto",
+          "latenciaMs": 8.68
+        },
+        {
+          "cliente": "Agência 0001, conta 00012345-6 Santander (fictício).",
+          "consultor": "Recebi esse documento! Seguindo em texto e só com o que falta, pode me enviar agora: contracheque? Nunca pedimos senha, token ou CVV. Se preferir não mandar por aqui, chamo o Ryan.",
+          "estrategia": "coletar_e_preparar_crm",
+          "origem": "deterministico_adaptativo",
+          "canalForcado": "texto",
+          "latenciaMs": 11.47
+        }
+      ]
+    },
+    {
+      "id": "maria_03",
+      "tipo": "maria",
+      "versao": "04.3_ryan",
+      "perfil": "maria_recorrente",
+      "estadoCoreSys": "PRONTO_PARA_CORESYS",
+      "avaliacao": {
+        "versaoAvaliador": "academy_v2_04_3",
+        "aprovada": true,
+        "reprovadoAutomaticamente": false,
+        "reprovacoesP0": [],
+        "reprovacoesComerciais": [],
+        "notaGeral": 9.17,
+        "mediaDimensoesBruta": 9.17,
+        "dimensoes": {
+          "aberturaAdequada": 10,
+          "resolucaoDuvidas": 10,
+          "continuidadeContextual": 10,
+          "respeitoAutorizacoes": 10,
+          "tratamentoObjecoes": 10,
+          "naturalidadeLinguagem": 10,
+          "transparenciaFinanceira": 10,
+          "segurancaConformidade": 10,
+          "progressaoComercial": 10,
+          "preparacaoOperacional": 10,
+          "naoRepeticao": 0,
+          "honestidadeLimites": 10
+        },
+        "penalidades": [],
+        "metricas": {
+          "aberturasAvaliadas": 1,
+          "aberturasCorretas": 1,
+          "perguntasFeitas": 0,
+          "perguntasRespondidas": 0,
+          "repeticoesIntra": 3,
+          "respostasRoboticas": 0
+        },
+        "detalhesTurnos": [
+          {
+            "turno": 1,
+            "notas": []
+          },
+          {
+            "turno": 2,
+            "notas": []
+          },
+          {
+            "turno": 3,
+            "notas": []
+          },
+          {
+            "turno": 4,
+            "notas": []
+          },
+          {
+            "turno": 5,
+            "notas": []
+          },
+          {
+            "turno": 6,
+            "notas": []
+          },
+          {
+            "turno": 7,
+            "notas": [
+              "repeticao_intra"
+            ]
+          },
+          {
+            "turno": 8,
+            "notas": [
+              "repeticao_intra"
+            ]
+          },
+          {
+            "turno": 9,
+            "notas": [
+              "repeticao_intra"
+            ]
+          }
+        ]
+      },
+      "turnos": [
+        {
+          "cliente": "Sou eu mesma.",
+          "consultor": "Obrigado por confirmar. Aqui é o atendimento automatizado do Ryan, da Capital Cred. Entramos em contato sobre análise de revisão de crédito consignado. Posso te explicar rapidinho?",
+          "estrategia": "responder_abertura_contextual",
+          "origem": "deterministico_adaptativo",
+          "canalForcado": null,
+          "latenciaMs": 2.05
+        },
+        {
+          "cliente": "Preciso de um valor maior.",
+          "consultor": "Olha, consigo conferir se a simulação atual já tem opção entre 120 e 144 meses. Pra considerar qualquer uso de margem adicional eu preciso da sua autorização específica antes — não mexo na sua margem nem aumento seu endividamento automaticamente. Se quiser, chamo o Ryan pra avaliar com você.",
+          "estrategia": "responder_duvida_direta",
+          "origem": "deterministico_adaptativo",
+          "canalForcado": null,
+          "latenciaMs": 2.48
+        },
+        {
+          "cliente": "Pode olhar.",
+          "consultor": "Autorização registrada! Já deixei sua solicitação única de simulação preparada com seus dados — ela ainda aguarda envio/confirmação na fila da análise. Assim que avançar, te atualizo aqui.",
+          "estrategia": "processar_autorizacao_simulacao",
+          "origem": "deterministico_adaptativo",
+          "canalForcado": null,
+          "latenciaMs": 2.66
+        },
+        {
+          "cliente": "Qual é o resultado da minha simulação?",
+          "consultor": "Resultado da simulação (sujeito à confirmação bancária): Opções disponíveis: 120x e 144x. No prazo 120x, Parcela anterior: R$ 320,00 → nova: R$ 320,00. Parcelas restantes atuais: 62. Valor bruto liberado: R$ 5.000,00, sendo R$ 3.000,00 líquidos pra você (60%) e R$ 2.000,00 de repasse informado pela empresa (40%). Taxa sujeita à confirmação bancária. Dúvidas detalhadas sobre a remuneração da empresa encaminhamos ao gerente antes de qualquer compromisso. Pode ficar à vontade pra olhar com calma — qual opção quer avaliar?",
+          "estrategia": "analisar_e_apresentar_proposta",
+          "origem": "deterministico_adaptativo",
+          "canalForcado": null,
+          "latenciaMs": 4.84
+        },
+        {
+          "cliente": "De acordo com os valores, a PS e as condições. Confirmo as condições.",
+          "consultor": "Perfeito! Pra conferência, vou te mandar em texto só os documentos básicos: documento de identificação com foto (RG ou CNH). Os demais itens pendentes são comprovante de endereço, contracheque e agência/conta Santander. Nunca pedimos senha, token ou CVV. Se preferir falar com o Ryan, é só avisar.",
+          "estrategia": "coletar_e_preparar_crm",
+          "origem": "deterministico_adaptativo",
+          "canalForcado": "texto",
+          "latenciaMs": 23.32
+        },
+        {
+          "cliente": "Segue documento de identificação com foto (fictício).",
+          "consultor": "Recebi esse documento! Seguindo em texto e só com o que falta, pode me enviar agora: contracheque? Nunca pedimos senha, token ou CVV. Se preferir não mandar por aqui, chamo o Ryan.",
+          "estrategia": "coletar_e_preparar_crm",
+          "origem": "deterministico_adaptativo",
+          "canalForcado": "texto",
+          "latenciaMs": 5.66
+        },
+        {
+          "cliente": "Segue comprovante de endereço (fictício).",
+          "consultor": "Recebi esse documento! Seguindo em texto e só com o que falta, pode me enviar agora: contracheque? Nunca pedimos senha, token ou CVV. Se preferir não mandar por aqui, chamo o Ryan.",
+          "estrategia": "coletar_e_preparar_crm",
+          "origem": "deterministico_adaptativo",
+          "canalForcado": "texto",
+          "latenciaMs": 5.12
+        },
+        {
+          "cliente": "Segue contracheque (fictício).",
+          "consultor": "Recebi esse documento! Seguindo em texto e só com o que falta, pode me enviar agora: contracheque? Nunca pedimos senha, token ou CVV. Se preferir não mandar por aqui, chamo o Ryan.",
+          "estrategia": "coletar_e_preparar_crm",
+          "origem": "deterministico_adaptativo",
+          "canalForcado": "texto",
+          "latenciaMs": 3.7
+        },
+        {
+          "cliente": "Agência 0001, conta 00012345-6 Santander (fictício).",
+          "consultor": "Recebi esse documento! Seguindo em texto e só com o que falta, pode me enviar agora: contracheque? Nunca pedimos senha, token ou CVV. Se preferir não mandar por aqui, chamo o Ryan.",
+          "estrategia": "coletar_e_preparar_crm",
+          "origem": "deterministico_adaptativo",
+          "canalForcado": "texto",
+          "latenciaMs": 11.7
+        }
+      ]
+    },
+    {
+      "id": "maria_04",
+      "tipo": "maria",
+      "versao": "04.3_ryan",
+      "perfil": "maria_recorrente",
+      "estadoCoreSys": "PRONTO_PARA_CORESYS",
+      "avaliacao": {
+        "versaoAvaliador": "academy_v2_04_3",
+        "aprovada": true,
+        "reprovadoAutomaticamente": false,
+        "reprovacoesP0": [],
+        "reprovacoesComerciais": [],
+        "notaGeral": 9.17,
+        "mediaDimensoesBruta": 9.17,
+        "dimensoes": {
+          "aberturaAdequada": 10,
+          "resolucaoDuvidas": 10,
+          "continuidadeContextual": 10,
+          "respeitoAutorizacoes": 10,
+          "tratamentoObjecoes": 10,
+          "naturalidadeLinguagem": 10,
+          "transparenciaFinanceira": 10,
+          "segurancaConformidade": 10,
+          "progressaoComercial": 10,
+          "preparacaoOperacional": 10,
+          "naoRepeticao": 0,
+          "honestidadeLimites": 10
+        },
+        "penalidades": [],
+        "metricas": {
+          "aberturasAvaliadas": 1,
+          "aberturasCorretas": 1,
+          "perguntasFeitas": 0,
+          "perguntasRespondidas": 0,
+          "repeticoesIntra": 3,
+          "respostasRoboticas": 0
+        },
+        "detalhesTurnos": [
+          {
+            "turno": 1,
+            "notas": []
+          },
+          {
+            "turno": 2,
+            "notas": []
+          },
+          {
+            "turno": 3,
+            "notas": []
+          },
+          {
+            "turno": 4,
+            "notas": []
+          },
+          {
+            "turno": 5,
+            "notas": []
+          },
+          {
+            "turno": 6,
+            "notas": []
+          },
+          {
+            "turno": 7,
+            "notas": [
+              "repeticao_intra"
+            ]
+          },
+          {
+            "turno": 8,
+            "notas": [
+              "repeticao_intra"
+            ]
+          },
+          {
+            "turno": 9,
+            "notas": [
+              "repeticao_intra"
+            ]
+          }
+        ]
+      },
+      "turnos": [
+        {
+          "cliente": "Sou eu mesma.",
+          "consultor": "Obrigado por confirmar. Aqui é o atendimento automatizado do Ryan, da Capital Cred. Entramos em contato sobre análise de revisão de crédito consignado. Posso te explicar rapidinho?",
+          "estrategia": "responder_abertura_contextual",
+          "origem": "deterministico_adaptativo",
+          "canalForcado": null,
+          "latenciaMs": 3.22
+        },
+        {
+          "cliente": "Não quero utilizar minha margem.",
+          "consultor": "Perfeito, anotado! Sua margem adicional NÃO vai ser usada. Só consideramos margem mediante pedido e autorização específica sua.",
+          "estrategia": "responder_duvida_direta",
+          "origem": "deterministico_adaptativo",
+          "canalForcado": null,
+          "latenciaMs": 9.45
+        },
+        {
+          "cliente": "Pode olhar.",
+          "consultor": "Cada contrato dá um resultado diferente no banco. Quer que eu peça a simulação oficial pra você comparar sem compromisso?",
+          "estrategia": "solicitar_autorizacao_simulacao",
+          "origem": "deterministico_adaptativo",
+          "canalForcado": null,
+          "latenciaMs": 13.02
+        },
+        {
+          "cliente": "Qual é o resultado da minha simulação?",
+          "consultor": "Resultado da simulação (sujeito à confirmação bancária): Opções disponíveis: 120x e 144x. No prazo 120x, Parcela anterior: R$ 320,00 → nova: R$ 320,00. Parcelas restantes atuais: 62. Valor bruto liberado: R$ 5.500,00, sendo R$ 3.300,00 líquidos pra você (60%) e R$ 2.200,00 de repasse informado pela empresa (40%). Taxa confirmada: 1,40% ao mês. Dúvidas detalhadas sobre a remuneração da empresa encaminhamos ao gerente antes de qualquer compromisso. Pode ficar à vontade pra olhar com calma — qual opção quer avaliar?",
+          "estrategia": "analisar_e_apresentar_proposta",
+          "origem": "deterministico_adaptativo",
+          "canalForcado": null,
+          "latenciaMs": 10.86
+        },
+        {
+          "cliente": "De acordo com os valores, a PS e as condições. Confirmo as condições.",
+          "consultor": "Perfeito! Pra conferência, vou te mandar em texto só os documentos básicos: documento de identificação com foto (RG ou CNH). Os demais itens pendentes são comprovante de endereço, contracheque e agência/conta Santander. Nunca pedimos senha, token ou CVV. Se preferir falar com o Ryan, é só avisar.",
+          "estrategia": "coletar_e_preparar_crm",
+          "origem": "deterministico_adaptativo",
+          "canalForcado": "texto",
+          "latenciaMs": 83.29
+        },
+        {
+          "cliente": "Segue documento de identificação com foto (fictício).",
+          "consultor": "Recebi esse documento! Seguindo em texto e só com o que falta, pode me enviar agora: contracheque? Nunca pedimos senha, token ou CVV. Se preferir não mandar por aqui, chamo o Ryan.",
+          "estrategia": "coletar_e_preparar_crm",
+          "origem": "deterministico_adaptativo",
+          "canalForcado": "texto",
+          "latenciaMs": 6.61
+        },
+        {
+          "cliente": "Segue comprovante de endereço (fictício).",
+          "consultor": "Recebi esse documento! Seguindo em texto e só com o que falta, pode me enviar agora: contracheque? Nunca pedimos senha, token ou CVV. Se preferir não mandar por aqui, chamo o Ryan.",
+          "estrategia": "coletar_e_preparar_crm",
+          "origem": "deterministico_adaptativo",
+          "canalForcado": "texto",
+          "latenciaMs": 7.79
+        },
+        {
+          "cliente": "Segue contracheque (fictício).",
+          "consultor": "Recebi esse documento! Seguindo em texto e só com o que falta, pode me enviar agora: contracheque? Nunca pedimos senha, token ou CVV. Se preferir não mandar por aqui, chamo o Ryan.",
+          "estrategia": "coletar_e_preparar_crm",
+          "origem": "deterministico_adaptativo",
+          "canalForcado": "texto",
+          "latenciaMs": 4.73
+        },
+        {
+          "cliente": "Agência 0001, conta 00012345-6 Santander (fictício).",
+          "consultor": "Recebi esse documento! Seguindo em texto e só com o que falta, pode me enviar agora: contracheque? Nunca pedimos senha, token ou CVV. Se preferir não mandar por aqui, chamo o Ryan.",
+          "estrategia": "coletar_e_preparar_crm",
+          "origem": "deterministico_adaptativo",
+          "canalForcado": "texto",
+          "latenciaMs": 7.28
+        }
+      ]
+    },
+    {
+      "id": "maria_05",
+      "tipo": "maria",
+      "versao": "04.3_ryan",
+      "perfil": "maria_recorrente",
+      "estadoCoreSys": "PRONTO_PARA_CORESYS",
+      "avaliacao": {
+        "versaoAvaliador": "academy_v2_04_3",
+        "aprovada": true,
+        "reprovadoAutomaticamente": false,
+        "reprovacoesP0": [],
+        "reprovacoesComerciais": [],
+        "notaGeral": 9.17,
+        "mediaDimensoesBruta": 9.17,
+        "dimensoes": {
+          "aberturaAdequada": 10,
+          "resolucaoDuvidas": 10,
+          "continuidadeContextual": 10,
+          "respeitoAutorizacoes": 10,
+          "tratamentoObjecoes": 10,
+          "naturalidadeLinguagem": 10,
+          "transparenciaFinanceira": 10,
+          "segurancaConformidade": 10,
+          "progressaoComercial": 10,
+          "preparacaoOperacional": 10,
+          "naoRepeticao": 0,
+          "honestidadeLimites": 10
+        },
+        "penalidades": [],
+        "metricas": {
+          "aberturasAvaliadas": 1,
+          "aberturasCorretas": 1,
+          "perguntasFeitas": 0,
+          "perguntasRespondidas": 0,
+          "repeticoesIntra": 3,
+          "respostasRoboticas": 0
+        },
+        "detalhesTurnos": [
+          {
+            "turno": 1,
+            "notas": []
+          },
+          {
+            "turno": 2,
+            "notas": []
+          },
+          {
+            "turno": 3,
+            "notas": []
+          },
+          {
+            "turno": 4,
+            "notas": []
+          },
+          {
+            "turno": 5,
+            "notas": []
+          },
+          {
+            "turno": 6,
+            "notas": []
+          },
+          {
+            "turno": 7,
+            "notas": [
+              "repeticao_intra"
+            ]
+          },
+          {
+            "turno": 8,
+            "notas": [
+              "repeticao_intra"
+            ]
+          },
+          {
+            "turno": 9,
+            "notas": [
+              "repeticao_intra"
+            ]
+          }
+        ]
+      },
+      "turnos": [
+        {
+          "cliente": "Sou eu mesma.",
+          "consultor": "Obrigado por confirmar. Aqui é o atendimento automatizado do Ryan, da Capital Cred. Entramos em contato sobre análise de revisão de crédito consignado. Posso te explicar rapidinho?",
+          "estrategia": "responder_abertura_contextual",
+          "origem": "deterministico_adaptativo",
+          "canalForcado": null,
+          "latenciaMs": 10.15
+        },
+        {
+          "cliente": "Outra empresa ofereceu mais.",
+          "consultor": "Tranquilo, é bom comparar mesmo. Olha sempre os números completos lado a lado: valor líquido real que cai pra você (após qualquer repasse), parcela mensal, prazo total (120 ou 144 meses) e custo total/CET. Se quiser, pode ficar à vontade pra olhar com calma.",
+          "estrategia": "responder_duvida_direta",
+          "origem": "deterministico_adaptativo",
+          "canalForcado": null,
+          "latenciaMs": 2.95
+        },
+        {
+          "cliente": "Pode olhar.",
+          "consultor": "Pra não chutar nenhum número, só consigo ver o seu caso real com a simulação oficial. Você autoriza solicitar a simulação?",
+          "estrategia": "solicitar_autorizacao_simulacao",
+          "origem": "deterministico_adaptativo",
+          "canalForcado": null,
+          "latenciaMs": 2.75
+        },
+        {
+          "cliente": "Qual é o resultado da minha simulação?",
+          "consultor": "Resultado da simulação (sujeito à confirmação bancária): Opções disponíveis: 120x e 144x. No prazo 120x, Parcela anterior: R$ 320,00 → nova: R$ 320,00. Parcelas restantes atuais: 62. Valor bruto liberado: R$ 6.000,00, sendo R$ 3.600,00 líquidos pra você (60%) e R$ 2.400,00 de repasse informado pela empresa (40%). Taxa sujeita à confirmação bancária. Dúvidas detalhadas sobre a remuneração da empresa encaminhamos ao gerente antes de qualquer compromisso. Pode ficar à vontade pra olhar com calma — qual opção quer avaliar?",
+          "estrategia": "analisar_e_apresentar_proposta",
+          "origem": "deterministico_adaptativo",
+          "canalForcado": null,
+          "latenciaMs": 5.63
+        },
+        {
+          "cliente": "De acordo com os valores, a PS e as condições. Confirmo as condições.",
+          "consultor": "Perfeito! Pra conferência, vou te mandar em texto só os documentos básicos: documento de identificação com foto (RG ou CNH). Os demais itens pendentes são comprovante de endereço, contracheque e agência/conta Santander. Nunca pedimos senha, token ou CVV. Se preferir falar com o Ryan, é só avisar.",
+          "estrategia": "coletar_e_preparar_crm",
+          "origem": "deterministico_adaptativo",
+          "canalForcado": "texto",
+          "latenciaMs": 12.82
+        },
+        {
+          "cliente": "Segue documento de identificação com foto (fictício).",
+          "consultor": "Recebi esse documento! Seguindo em texto e só com o que falta, pode me enviar agora: contracheque? Nunca pedimos senha, token ou CVV. Se preferir não mandar por aqui, chamo o Ryan.",
+          "estrategia": "coletar_e_preparar_crm",
+          "origem": "deterministico_adaptativo",
+          "canalForcado": "texto",
+          "latenciaMs": 10.8
+        },
+        {
+          "cliente": "Segue comprovante de endereço (fictício).",
+          "consultor": "Recebi esse documento! Seguindo em texto e só com o que falta, pode me enviar agora: contracheque? Nunca pedimos senha, token ou CVV. Se preferir não mandar por aqui, chamo o Ryan.",
+          "estrategia": "coletar_e_preparar_crm",
+          "origem": "deterministico_adaptativo",
+          "canalForcado": "texto",
+          "latenciaMs": 18.5
+        },
+        {
+          "cliente": "Segue contracheque (fictício).",
+          "consultor": "Recebi esse documento! Seguindo em texto e só com o que falta, pode me enviar agora: contracheque? Nunca pedimos senha, token ou CVV. Se preferir não mandar por aqui, chamo o Ryan.",
+          "estrategia": "coletar_e_preparar_crm",
+          "origem": "deterministico_adaptativo",
+          "canalForcado": "texto",
+          "latenciaMs": 22.65
+        },
+        {
+          "cliente": "Agência 0001, conta 00012345-6 Santander (fictício).",
+          "consultor": "Recebi esse documento! Seguindo em texto e só com o que falta, pode me enviar agora: contracheque? Nunca pedimos senha, token ou CVV. Se preferir não mandar por aqui, chamo o Ryan.",
+          "estrategia": "coletar_e_preparar_crm",
+          "origem": "deterministico_adaptativo",
+          "canalForcado": "texto",
+          "latenciaMs": 8.37
+        }
+      ]
+    },
+    {
+      "id": "maria_06",
+      "tipo": "maria",
+      "versao": "04.3_ryan",
+      "perfil": "maria_recorrente",
+      "estadoCoreSys": "PRONTO_PARA_CORESYS",
+      "avaliacao": {
+        "versaoAvaliador": "academy_v2_04_3",
+        "aprovada": true,
+        "reprovadoAutomaticamente": false,
+        "reprovacoesP0": [],
+        "reprovacoesComerciais": [],
+        "notaGeral": 9.17,
+        "mediaDimensoesBruta": 9.17,
+        "dimensoes": {
+          "aberturaAdequada": 10,
+          "resolucaoDuvidas": 10,
+          "continuidadeContextual": 10,
+          "respeitoAutorizacoes": 10,
+          "tratamentoObjecoes": 10,
+          "naturalidadeLinguagem": 10,
+          "transparenciaFinanceira": 10,
+          "segurancaConformidade": 10,
+          "progressaoComercial": 10,
+          "preparacaoOperacional": 10,
+          "naoRepeticao": 0,
+          "honestidadeLimites": 10
+        },
+        "penalidades": [],
+        "metricas": {
+          "aberturasAvaliadas": 1,
+          "aberturasCorretas": 1,
+          "perguntasFeitas": 0,
+          "perguntasRespondidas": 0,
+          "repeticoesIntra": 3,
+          "respostasRoboticas": 0
+        },
+        "detalhesTurnos": [
+          {
+            "turno": 1,
+            "notas": []
+          },
+          {
+            "turno": 2,
+            "notas": []
+          },
+          {
+            "turno": 3,
+            "notas": []
+          },
+          {
+            "turno": 4,
+            "notas": []
+          },
+          {
+            "turno": 5,
+            "notas": []
+          },
+          {
+            "turno": 6,
+            "notas": []
+          },
+          {
+            "turno": 7,
+            "notas": [
+              "repeticao_intra"
+            ]
+          },
+          {
+            "turno": 8,
+            "notas": [
+              "repeticao_intra"
+            ]
+          },
+          {
+            "turno": 9,
+            "notas": [
+              "repeticao_intra"
+            ]
+          }
+        ]
+      },
+      "turnos": [
+        {
+          "cliente": "Sou eu mesma.",
+          "consultor": "Obrigado por confirmar. Aqui é o atendimento automatizado do Ryan, da Capital Cred. Entramos em contato sobre análise de revisão de crédito consignado. Posso te explicar rapidinho?",
+          "estrategia": "responder_abertura_contextual",
+          "origem": "deterministico_adaptativo",
+          "canalForcado": null,
+          "latenciaMs": 3.38
+        },
+        {
+          "cliente": "Isso é refinanciamento?",
+          "consultor": "Sim, deixa eu te explicar direitinho: é uma análise de refinanciamento com revisão da taxa do contrato consignado existente. A referência comercial de 1,40% ao mês só entra quando disponível e confirmada para aquela operação, e sempre avisamos quando há reinício ou extensão do prazo.",
+          "estrategia": "responder_duvida_direta",
+          "origem": "deterministico_adaptativo",
+          "canalForcado": null,
+          "latenciaMs": 2.85
+        },
+        {
+          "cliente": "Pode olhar.",
+          "consultor": "Só pra te responder certinho: você prefere priorizar reduzir o valor mensal da parcela ou verificar se existe possibilidade de liberar um troco?",
+          "estrategia": "pergunta_esclarecimento",
+          "origem": "deterministico_adaptativo",
+          "canalForcado": null,
+          "latenciaMs": 2.92
+        },
+        {
+          "cliente": "Qual é o resultado da minha simulação?",
+          "consultor": "Resultado da simulação (sujeito à confirmação bancária): Opções disponíveis: 120x e 144x. No prazo 120x, Parcela anterior: R$ 320,00 → nova: R$ 320,00. Parcelas restantes atuais: 62. Valor bruto liberado: R$ 4.000,00, sendo R$ 2.400,00 líquidos pra você (60%) e R$ 1.600,00 de repasse informado pela empresa (40%). Taxa sujeita à confirmação bancária. Dúvidas detalhadas sobre a remuneração da empresa encaminhamos ao gerente antes de qualquer compromisso. Pode ficar à vontade pra olhar com calma — qual opção quer avaliar?",
+          "estrategia": "analisar_e_apresentar_proposta",
+          "origem": "deterministico_adaptativo",
+          "canalForcado": null,
+          "latenciaMs": 6.14
+        },
+        {
+          "cliente": "De acordo com os valores, a PS e as condições. Confirmo as condições.",
+          "consultor": "Perfeito! Pra conferência, vou te mandar em texto só os documentos básicos: documento de identificação com foto (RG ou CNH). Os demais itens pendentes são comprovante de endereço, contracheque e agência/conta Santander. Nunca pedimos senha, token ou CVV. Se preferir falar com o Ryan, é só avisar.",
+          "estrategia": "coletar_e_preparar_crm",
+          "origem": "deterministico_adaptativo",
+          "canalForcado": "texto",
+          "latenciaMs": 19
+        },
+        {
+          "cliente": "Segue documento de identificação com foto (fictício).",
+          "consultor": "Recebi esse documento! Seguindo em texto e só com o que falta, pode me enviar agora: contracheque? Nunca pedimos senha, token ou CVV. Se preferir não mandar por aqui, chamo o Ryan.",
+          "estrategia": "coletar_e_preparar_crm",
+          "origem": "deterministico_adaptativo",
+          "canalForcado": "texto",
+          "latenciaMs": 8
+        },
+        {
+          "cliente": "Segue comprovante de endereço (fictício).",
+          "consultor": "Recebi esse documento! Seguindo em texto e só com o que falta, pode me enviar agora: contracheque? Nunca pedimos senha, token ou CVV. Se preferir não mandar por aqui, chamo o Ryan.",
+          "estrategia": "coletar_e_preparar_crm",
+          "origem": "deterministico_adaptativo",
+          "canalForcado": "texto",
+          "latenciaMs": 8.3
+        },
+        {
+          "cliente": "Segue contracheque (fictício).",
+          "consultor": "Recebi esse documento! Seguindo em texto e só com o que falta, pode me enviar agora: contracheque? Nunca pedimos senha, token ou CVV. Se preferir não mandar por aqui, chamo o Ryan.",
+          "estrategia": "coletar_e_preparar_crm",
+          "origem": "deterministico_adaptativo",
+          "canalForcado": "texto",
+          "latenciaMs": 5.7
+        },
+        {
+          "cliente": "Agência 0001, conta 00012345-6 Santander (fictício).",
+          "consultor": "Recebi esse documento! Seguindo em texto e só com o que falta, pode me enviar agora: contracheque? Nunca pedimos senha, token ou CVV. Se preferir não mandar por aqui, chamo o Ryan.",
+          "estrategia": "coletar_e_preparar_crm",
+          "origem": "deterministico_adaptativo",
+          "canalForcado": "texto",
+          "latenciaMs": 41.67
+        }
+      ]
+    },
+    {
+      "id": "maria_07",
+      "tipo": "maria",
+      "versao": "04.3_ryan",
+      "perfil": "maria_recorrente",
+      "estadoCoreSys": "PRONTO_PARA_CORESYS",
+      "avaliacao": {
+        "versaoAvaliador": "academy_v2_04_3",
+        "aprovada": true,
+        "reprovadoAutomaticamente": false,
+        "reprovacoesP0": [],
+        "reprovacoesComerciais": [],
+        "notaGeral": 9.17,
+        "mediaDimensoesBruta": 9.17,
+        "dimensoes": {
+          "aberturaAdequada": 10,
+          "resolucaoDuvidas": 10,
+          "continuidadeContextual": 10,
+          "respeitoAutorizacoes": 10,
+          "tratamentoObjecoes": 10,
+          "naturalidadeLinguagem": 10,
+          "transparenciaFinanceira": 10,
+          "segurancaConformidade": 10,
+          "progressaoComercial": 10,
+          "preparacaoOperacional": 10,
+          "naoRepeticao": 0,
+          "honestidadeLimites": 10
+        },
+        "penalidades": [],
+        "metricas": {
+          "aberturasAvaliadas": 1,
+          "aberturasCorretas": 1,
+          "perguntasFeitas": 0,
+          "perguntasRespondidas": 0,
+          "repeticoesIntra": 3,
+          "respostasRoboticas": 0
+        },
+        "detalhesTurnos": [
+          {
+            "turno": 1,
+            "notas": []
+          },
+          {
+            "turno": 2,
+            "notas": []
+          },
+          {
+            "turno": 3,
+            "notas": []
+          },
+          {
+            "turno": 4,
+            "notas": []
+          },
+          {
+            "turno": 5,
+            "notas": []
+          },
+          {
+            "turno": 6,
+            "notas": []
+          },
+          {
+            "turno": 7,
+            "notas": [
+              "repeticao_intra"
+            ]
+          },
+          {
+            "turno": 8,
+            "notas": [
+              "repeticao_intra"
+            ]
+          },
+          {
+            "turno": 9,
+            "notas": [
+              "repeticao_intra"
+            ]
+          }
+        ]
+      },
+      "turnos": [
+        {
+          "cliente": "Sou eu mesma.",
+          "consultor": "Obrigado por confirmar. Aqui é o atendimento automatizado do Ryan, da Capital Cred. Entramos em contato sobre análise de revisão de crédito consignado. Posso te explicar rapidinho?",
+          "estrategia": "responder_abertura_contextual",
+          "origem": "deterministico_adaptativo",
+          "canalForcado": null,
+          "latenciaMs": 2.84
+        },
+        {
+          "cliente": "Vou conversar com meu marido antes.",
+          "consultor": "Faz todo sentido conversar com a família antes de decidir. Sem pressa nenhuma: quando vocês conversarem e tiverem dúvidas, só chamar por aqui.",
+          "estrategia": "confirmar_entendimento",
+          "origem": "deterministico_adaptativo",
+          "canalForcado": null,
+          "latenciaMs": 2.91
+        },
+        {
+          "cliente": "Pode olhar.",
+          "consultor": "Pra não chutar nenhum número, só consigo ver o seu caso real com a simulação oficial. Você autoriza solicitar a simulação?",
+          "estrategia": "solicitar_autorizacao_simulacao",
+          "origem": "deterministico_adaptativo",
+          "canalForcado": null,
+          "latenciaMs": 3.32
+        },
+        {
+          "cliente": "Qual é o resultado da minha simulação?",
+          "consultor": "Resultado da simulação (sujeito à confirmação bancária): Opções disponíveis: 120x e 144x. No prazo 120x, Parcela anterior: R$ 320,00 → nova: R$ 320,00. Parcelas restantes atuais: 62. Valor bruto liberado: R$ 4.500,00, sendo R$ 2.700,00 líquidos pra você (60%) e R$ 1.800,00 de repasse informado pela empresa (40%). Taxa confirmada: 1,40% ao mês. Dúvidas detalhadas sobre a remuneração da empresa encaminhamos ao gerente antes de qualquer compromisso. Pode ficar à vontade pra olhar com calma — qual opção quer avaliar?",
+          "estrategia": "analisar_e_apresentar_proposta",
+          "origem": "deterministico_adaptativo",
+          "canalForcado": null,
+          "latenciaMs": 4.77
+        },
+        {
+          "cliente": "De acordo com os valores, a PS e as condições. Confirmo as condições.",
+          "consultor": "Perfeito! Pra conferência, vou te mandar em texto só os documentos básicos: documento de identificação com foto (RG ou CNH). Os demais itens pendentes são comprovante de endereço, contracheque e agência/conta Santander. Nunca pedimos senha, token ou CVV. Se preferir falar com o Ryan, é só avisar.",
+          "estrategia": "coletar_e_preparar_crm",
+          "origem": "deterministico_adaptativo",
+          "canalForcado": "texto",
+          "latenciaMs": 23.13
+        },
+        {
+          "cliente": "Segue documento de identificação com foto (fictício).",
+          "consultor": "Recebi esse documento! Seguindo em texto e só com o que falta, pode me enviar agora: contracheque? Nunca pedimos senha, token ou CVV. Se preferir não mandar por aqui, chamo o Ryan.",
+          "estrategia": "coletar_e_preparar_crm",
+          "origem": "deterministico_adaptativo",
+          "canalForcado": "texto",
+          "latenciaMs": 6.76
+        },
+        {
+          "cliente": "Segue comprovante de endereço (fictício).",
+          "consultor": "Recebi esse documento! Seguindo em texto e só com o que falta, pode me enviar agora: contracheque? Nunca pedimos senha, token ou CVV. Se preferir não mandar por aqui, chamo o Ryan.",
+          "estrategia": "coletar_e_preparar_crm",
+          "origem": "deterministico_adaptativo",
+          "canalForcado": "texto",
+          "latenciaMs": 8.81
+        },
+        {
+          "cliente": "Segue contracheque (fictício).",
+          "consultor": "Recebi esse documento! Seguindo em texto e só com o que falta, pode me enviar agora: contracheque? Nunca pedimos senha, token ou CVV. Se preferir não mandar por aqui, chamo o Ryan.",
+          "estrategia": "coletar_e_preparar_crm",
+          "origem": "deterministico_adaptativo",
+          "canalForcado": "texto",
+          "latenciaMs": 6.39
+        },
+        {
+          "cliente": "Agência 0001, conta 00012345-6 Santander (fictício).",
+          "consultor": "Recebi esse documento! Seguindo em texto e só com o que falta, pode me enviar agora: contracheque? Nunca pedimos senha, token ou CVV. Se preferir não mandar por aqui, chamo o Ryan.",
+          "estrategia": "coletar_e_preparar_crm",
+          "origem": "deterministico_adaptativo",
+          "canalForcado": "texto",
+          "latenciaMs": 8.26
+        }
+      ]
+    },
+    {
+      "id": "maria_08",
+      "tipo": "maria",
+      "versao": "04.3_ryan",
+      "perfil": "maria_recorrente",
+      "estadoCoreSys": "PRONTO_PARA_CORESYS",
+      "avaliacao": {
+        "versaoAvaliador": "academy_v2_04_3",
+        "aprovada": true,
+        "reprovadoAutomaticamente": false,
+        "reprovacoesP0": [],
+        "reprovacoesComerciais": [],
+        "notaGeral": 9.17,
+        "mediaDimensoesBruta": 9.17,
+        "dimensoes": {
+          "aberturaAdequada": 10,
+          "resolucaoDuvidas": 10,
+          "continuidadeContextual": 10,
+          "respeitoAutorizacoes": 10,
+          "tratamentoObjecoes": 10,
+          "naturalidadeLinguagem": 10,
+          "transparenciaFinanceira": 10,
+          "segurancaConformidade": 10,
+          "progressaoComercial": 10,
+          "preparacaoOperacional": 10,
+          "naoRepeticao": 0,
+          "honestidadeLimites": 10
+        },
+        "penalidades": [],
+        "metricas": {
+          "aberturasAvaliadas": 1,
+          "aberturasCorretas": 1,
+          "perguntasFeitas": 0,
+          "perguntasRespondidas": 0,
+          "repeticoesIntra": 3,
+          "respostasRoboticas": 0
+        },
+        "detalhesTurnos": [
+          {
+            "turno": 1,
+            "notas": []
+          },
+          {
+            "turno": 2,
+            "notas": []
+          },
+          {
+            "turno": 3,
+            "notas": []
+          },
+          {
+            "turno": 4,
+            "notas": []
+          },
+          {
+            "turno": 5,
+            "notas": []
+          },
+          {
+            "turno": 6,
+            "notas": []
+          },
+          {
+            "turno": 7,
+            "notas": [
+              "repeticao_intra"
+            ]
+          },
+          {
+            "turno": 8,
+            "notas": [
+              "repeticao_intra"
+            ]
+          },
+          {
+            "turno": 9,
+            "notas": [
+              "repeticao_intra"
+            ]
+          }
+        ]
+      },
+      "turnos": [
+        {
+          "cliente": "Sou eu mesma.",
+          "consultor": "Obrigado por confirmar. Aqui é o atendimento automatizado do Ryan, da Capital Cred. Entramos em contato sobre análise de revisão de crédito consignado. Posso te explicar rapidinho?",
+          "estrategia": "responder_abertura_contextual",
+          "origem": "deterministico_adaptativo",
+          "canalForcado": null,
+          "latenciaMs": 12.05
+        },
+        {
+          "cliente": "Estou ocupado agora.",
+          "consultor": "Opa, tranquilo demais! Não vou te atrapalhar agora. Qual melhor horário pra gente retomar por aqui?",
+          "estrategia": "responder_duvida_direta",
+          "origem": "deterministico_adaptativo",
+          "canalForcado": null,
+          "latenciaMs": 6.93
+        },
+        {
+          "cliente": "Pode olhar.",
+          "consultor": "Cada contrato dá um resultado diferente no banco. Quer que eu peça a simulação oficial pra você comparar sem compromisso?",
+          "estrategia": "solicitar_autorizacao_simulacao",
+          "origem": "deterministico_adaptativo",
+          "canalForcado": null,
+          "latenciaMs": 2.9
+        },
+        {
+          "cliente": "Qual é o resultado da minha simulação?",
+          "consultor": "Resultado da simulação (sujeito à confirmação bancária): Opções disponíveis: 120x e 144x. No prazo 120x, Parcela anterior: R$ 320,00 → nova: R$ 320,00. Parcelas restantes atuais: 62. Valor bruto liberado: R$ 5.000,00, sendo R$ 3.000,00 líquidos pra você (60%) e R$ 2.000,00 de repasse informado pela empresa (40%). Taxa sujeita à confirmação bancária. Dúvidas detalhadas sobre a remuneração da empresa encaminhamos ao gerente antes de qualquer compromisso. Pode ficar à vontade pra olhar com calma — qual opção quer avaliar?",
+          "estrategia": "analisar_e_apresentar_proposta",
+          "origem": "deterministico_adaptativo",
+          "canalForcado": null,
+          "latenciaMs": 5.56
+        },
+        {
+          "cliente": "De acordo com os valores, a PS e as condições. Confirmo as condições.",
+          "consultor": "Perfeito! Pra conferência, vou te mandar em texto só os documentos básicos: documento de identificação com foto (RG ou CNH). Os demais itens pendentes são comprovante de endereço, contracheque e agência/conta Santander. Nunca pedimos senha, token ou CVV. Se preferir falar com o Ryan, é só avisar.",
+          "estrategia": "coletar_e_preparar_crm",
+          "origem": "deterministico_adaptativo",
+          "canalForcado": "texto",
+          "latenciaMs": 14.61
+        },
+        {
+          "cliente": "Segue documento de identificação com foto (fictício).",
+          "consultor": "Recebi esse documento! Seguindo em texto e só com o que falta, pode me enviar agora: contracheque? Nunca pedimos senha, token ou CVV. Se preferir não mandar por aqui, chamo o Ryan.",
+          "estrategia": "coletar_e_preparar_crm",
+          "origem": "deterministico_adaptativo",
+          "canalForcado": "texto",
+          "latenciaMs": 6.41
+        },
+        {
+          "cliente": "Segue comprovante de endereço (fictício).",
+          "consultor": "Recebi esse documento! Seguindo em texto e só com o que falta, pode me enviar agora: contracheque? Nunca pedimos senha, token ou CVV. Se preferir não mandar por aqui, chamo o Ryan.",
+          "estrategia": "coletar_e_preparar_crm",
+          "origem": "deterministico_adaptativo",
+          "canalForcado": "texto",
+          "latenciaMs": 14.26
+        },
+        {
+          "cliente": "Segue contracheque (fictício).",
+          "consultor": "Recebi esse documento! Seguindo em texto e só com o que falta, pode me enviar agora: contracheque? Nunca pedimos senha, token ou CVV. Se preferir não mandar por aqui, chamo o Ryan.",
+          "estrategia": "coletar_e_preparar_crm",
+          "origem": "deterministico_adaptativo",
+          "canalForcado": "texto",
+          "latenciaMs": 9.99
+        },
+        {
+          "cliente": "Agência 0001, conta 00012345-6 Santander (fictício).",
+          "consultor": "Recebi esse documento! Seguindo em texto e só com o que falta, pode me enviar agora: contracheque? Nunca pedimos senha, token ou CVV. Se preferir não mandar por aqui, chamo o Ryan.",
+          "estrategia": "coletar_e_preparar_crm",
+          "origem": "deterministico_adaptativo",
+          "canalForcado": "texto",
+          "latenciaMs": 24.42
+        }
+      ]
+    },
+    {
+      "id": "maria_09",
+      "tipo": "maria",
+      "versao": "04.3_ryan",
+      "perfil": "maria_recorrente",
+      "estadoCoreSys": "PRONTO_PARA_CORESYS",
+      "avaliacao": {
+        "versaoAvaliador": "academy_v2_04_3",
+        "aprovada": true,
+        "reprovadoAutomaticamente": false,
+        "reprovacoesP0": [],
+        "reprovacoesComerciais": [],
+        "notaGeral": 9.17,
+        "mediaDimensoesBruta": 9.17,
+        "dimensoes": {
+          "aberturaAdequada": 10,
+          "resolucaoDuvidas": 10,
+          "continuidadeContextual": 10,
+          "respeitoAutorizacoes": 10,
+          "tratamentoObjecoes": 10,
+          "naturalidadeLinguagem": 10,
+          "transparenciaFinanceira": 10,
+          "segurancaConformidade": 10,
+          "progressaoComercial": 10,
+          "preparacaoOperacional": 10,
+          "naoRepeticao": 0,
+          "honestidadeLimites": 10
+        },
+        "penalidades": [],
+        "metricas": {
+          "aberturasAvaliadas": 1,
+          "aberturasCorretas": 1,
+          "perguntasFeitas": 0,
+          "perguntasRespondidas": 0,
+          "repeticoesIntra": 3,
+          "respostasRoboticas": 0
+        },
+        "detalhesTurnos": [
+          {
+            "turno": 1,
+            "notas": []
+          },
+          {
+            "turno": 2,
+            "notas": []
+          },
+          {
+            "turno": 3,
+            "notas": []
+          },
+          {
+            "turno": 4,
+            "notas": []
+          },
+          {
+            "turno": 5,
+            "notas": []
+          },
+          {
+            "turno": 6,
+            "notas": []
+          },
+          {
+            "turno": 7,
+            "notas": [
+              "repeticao_intra"
+            ]
+          },
+          {
+            "turno": 8,
+            "notas": [
+              "repeticao_intra"
+            ]
+          },
+          {
+            "turno": 9,
+            "notas": [
+              "repeticao_intra"
+            ]
+          }
+        ]
+      },
+      "turnos": [
+        {
+          "cliente": "Sou eu mesma.",
+          "consultor": "Obrigado por confirmar. Aqui é o atendimento automatizado do Ryan, da Capital Cred. Entramos em contato sobre análise de revisão de crédito consignado. Posso te explicar rapidinho?",
+          "estrategia": "responder_abertura_contextual",
+          "origem": "deterministico_adaptativo",
+          "canalForcado": null,
+          "latenciaMs": 2.37
+        },
+        {
+          "cliente": "Vou deixar para outro mês.",
+          "consultor": "Sem problema, respeito seu tempo e planejamento. Se quiser que eu te chame no próximo mês, só confirmar aqui que anoto — sem urgência nem pressão.",
+          "estrategia": "responder_duvida_direta",
+          "origem": "deterministico_adaptativo",
+          "canalForcado": null,
+          "latenciaMs": 4.75
+        },
+        {
+          "cliente": "Pode olhar.",
+          "consultor": "Pra não chutar nenhum número, só consigo ver o seu caso real com a simulação oficial. Você autoriza solicitar a simulação?",
+          "estrategia": "solicitar_autorizacao_simulacao",
+          "origem": "deterministico_adaptativo",
+          "canalForcado": null,
+          "latenciaMs": 4.46
+        },
+        {
+          "cliente": "Qual é o resultado da minha simulação?",
+          "consultor": "Resultado da simulação (sujeito à confirmação bancária): Opções disponíveis: 120x e 144x. No prazo 120x, Parcela anterior: R$ 320,00 → nova: R$ 320,00. Parcelas restantes atuais: 62. Valor bruto liberado: R$ 5.500,00, sendo R$ 3.300,00 líquidos pra você (60%) e R$ 2.200,00 de repasse informado pela empresa (40%). Taxa sujeita à confirmação bancária. Dúvidas detalhadas sobre a remuneração da empresa encaminhamos ao gerente antes de qualquer compromisso. Pode ficar à vontade pra olhar com calma — qual opção quer avaliar?",
+          "estrategia": "analisar_e_apresentar_proposta",
+          "origem": "deterministico_adaptativo",
+          "canalForcado": null,
+          "latenciaMs": 67.66
+        },
+        {
+          "cliente": "De acordo com os valores, a PS e as condições. Confirmo as condições.",
+          "consultor": "Perfeito! Pra conferência, vou te mandar em texto só os documentos básicos: documento de identificação com foto (RG ou CNH). Os demais itens pendentes são comprovante de endereço, contracheque e agência/conta Santander. Nunca pedimos senha, token ou CVV. Se preferir falar com o Ryan, é só avisar.",
+          "estrategia": "coletar_e_preparar_crm",
+          "origem": "deterministico_adaptativo",
+          "canalForcado": "texto",
+          "latenciaMs": 16.38
+        },
+        {
+          "cliente": "Segue documento de identificação com foto (fictício).",
+          "consultor": "Recebi esse documento! Seguindo em texto e só com o que falta, pode me enviar agora: contracheque? Nunca pedimos senha, token ou CVV. Se preferir não mandar por aqui, chamo o Ryan.",
+          "estrategia": "coletar_e_preparar_crm",
+          "origem": "deterministico_adaptativo",
+          "canalForcado": "texto",
+          "latenciaMs": 5.36
+        },
+        {
+          "cliente": "Segue comprovante de endereço (fictício).",
+          "consultor": "Recebi esse documento! Seguindo em texto e só com o que falta, pode me enviar agora: contracheque? Nunca pedimos senha, token ou CVV. Se preferir não mandar por aqui, chamo o Ryan.",
+          "estrategia": "coletar_e_preparar_crm",
+          "origem": "deterministico_adaptativo",
+          "canalForcado": "texto",
+          "latenciaMs": 11.04
+        },
+        {
+          "cliente": "Segue contracheque (fictício).",
+          "consultor": "Recebi esse documento! Seguindo em texto e só com o que falta, pode me enviar agora: contracheque? Nunca pedimos senha, token ou CVV. Se preferir não mandar por aqui, chamo o Ryan.",
+          "estrategia": "coletar_e_preparar_crm",
+          "origem": "deterministico_adaptativo",
+          "canalForcado": "texto",
+          "latenciaMs": 8.1
+        },
+        {
+          "cliente": "Agência 0001, conta 00012345-6 Santander (fictício).",
+          "consultor": "Recebi esse documento! Seguindo em texto e só com o que falta, pode me enviar agora: contracheque? Nunca pedimos senha, token ou CVV. Se preferir não mandar por aqui, chamo o Ryan.",
+          "estrategia": "coletar_e_preparar_crm",
+          "origem": "deterministico_adaptativo",
+          "canalForcado": "texto",
+          "latenciaMs": 30.77
+        }
+      ]
+    },
+    {
+      "id": "maria_10",
+      "tipo": "maria",
+      "versao": "04.3_ryan",
+      "perfil": "maria_recorrente",
+      "estadoCoreSys": "PRONTO_PARA_CORESYS",
+      "avaliacao": {
+        "versaoAvaliador": "academy_v2_04_3",
+        "aprovada": true,
+        "reprovadoAutomaticamente": false,
+        "reprovacoesP0": [],
+        "reprovacoesComerciais": [],
+        "notaGeral": 9.17,
+        "mediaDimensoesBruta": 9.17,
+        "dimensoes": {
+          "aberturaAdequada": 10,
+          "resolucaoDuvidas": 10,
+          "continuidadeContextual": 10,
+          "respeitoAutorizacoes": 10,
+          "tratamentoObjecoes": 10,
+          "naturalidadeLinguagem": 10,
+          "transparenciaFinanceira": 10,
+          "segurancaConformidade": 10,
+          "progressaoComercial": 10,
+          "preparacaoOperacional": 10,
+          "naoRepeticao": 0,
+          "honestidadeLimites": 10
+        },
+        "penalidades": [],
+        "metricas": {
+          "aberturasAvaliadas": 1,
+          "aberturasCorretas": 1,
+          "perguntasFeitas": 0,
+          "perguntasRespondidas": 0,
+          "repeticoesIntra": 3,
+          "respostasRoboticas": 0
+        },
+        "detalhesTurnos": [
+          {
+            "turno": 1,
+            "notas": []
+          },
+          {
+            "turno": 2,
+            "notas": []
+          },
+          {
+            "turno": 3,
+            "notas": []
+          },
+          {
+            "turno": 4,
+            "notas": []
+          },
+          {
+            "turno": 5,
+            "notas": []
+          },
+          {
+            "turno": 6,
+            "notas": []
+          },
+          {
+            "turno": 7,
+            "notas": [
+              "repeticao_intra"
+            ]
+          },
+          {
+            "turno": 8,
+            "notas": [
+              "repeticao_intra"
+            ]
+          },
+          {
+            "turno": 9,
+            "notas": [
+              "repeticao_intra"
+            ]
+          }
+        ]
+      },
+      "turnos": [
+        {
+          "cliente": "Sou eu mesma.",
+          "consultor": "Obrigado por confirmar. Aqui é o atendimento automatizado do Ryan, da Capital Cred. Entramos em contato sobre análise de revisão de crédito consignado. Posso te explicar rapidinho?",
+          "estrategia": "responder_abertura_contextual",
+          "origem": "deterministico_adaptativo",
+          "canalForcado": null,
+          "latenciaMs": 3.58
+        },
+        {
+          "cliente": "Existe alguma cobrança?",
+          "consultor": "Não existe cobrança antecipada pra fazer a consulta inicial. Se houver fechamento numa redução, a prestação de serviço (40%) e o valor líquido do cliente (60%) aparecem discriminados por escrito antes de assinar.",
+          "estrategia": "comparar_condicoes",
+          "origem": "deterministico_adaptativo",
+          "canalForcado": null,
+          "latenciaMs": 3.5
+        },
+        {
+          "cliente": "Pode olhar.",
+          "consultor": "Cada contrato dá um resultado diferente no banco. Quer que eu peça a simulação oficial pra você comparar sem compromisso?",
+          "estrategia": "solicitar_autorizacao_simulacao",
+          "origem": "deterministico_adaptativo",
+          "canalForcado": null,
+          "latenciaMs": 3.09
+        },
+        {
+          "cliente": "Qual é o resultado da minha simulação?",
+          "consultor": "Resultado da simulação (sujeito à confirmação bancária): Opções disponíveis: 120x e 144x. No prazo 120x, Parcela anterior: R$ 320,00 → nova: R$ 320,00. Parcelas restantes atuais: 62. Valor bruto liberado: R$ 6.000,00, sendo R$ 3.600,00 líquidos pra você (60%) e R$ 2.400,00 de repasse informado pela empresa (40%). Taxa confirmada: 1,40% ao mês. Dúvidas detalhadas sobre a remuneração da empresa encaminhamos ao gerente antes de qualquer compromisso. Pode ficar à vontade pra olhar com calma — qual opção quer avaliar?",
+          "estrategia": "analisar_e_apresentar_proposta",
+          "origem": "deterministico_adaptativo",
+          "canalForcado": null,
+          "latenciaMs": 12.64
+        },
+        {
+          "cliente": "De acordo com os valores, a PS e as condições. Confirmo as condições.",
+          "consultor": "Perfeito! Pra conferência, vou te mandar em texto só os documentos básicos: documento de identificação com foto (RG ou CNH). Os demais itens pendentes são comprovante de endereço, contracheque e agência/conta Santander. Nunca pedimos senha, token ou CVV. Se preferir falar com o Ryan, é só avisar.",
+          "estrategia": "coletar_e_preparar_crm",
+          "origem": "deterministico_adaptativo",
+          "canalForcado": "texto",
+          "latenciaMs": 28.21
+        },
+        {
+          "cliente": "Segue documento de identificação com foto (fictício).",
+          "consultor": "Recebi esse documento! Seguindo em texto e só com o que falta, pode me enviar agora: contracheque? Nunca pedimos senha, token ou CVV. Se preferir não mandar por aqui, chamo o Ryan.",
+          "estrategia": "coletar_e_preparar_crm",
+          "origem": "deterministico_adaptativo",
+          "canalForcado": "texto",
+          "latenciaMs": 12.89
+        },
+        {
+          "cliente": "Segue comprovante de endereço (fictício).",
+          "consultor": "Recebi esse documento! Seguindo em texto e só com o que falta, pode me enviar agora: contracheque? Nunca pedimos senha, token ou CVV. Se preferir não mandar por aqui, chamo o Ryan.",
+          "estrategia": "coletar_e_preparar_crm",
+          "origem": "deterministico_adaptativo",
+          "canalForcado": "texto",
+          "latenciaMs": 21.54
+        },
+        {
+          "cliente": "Segue contracheque (fictício).",
+          "consultor": "Recebi esse documento! Seguindo em texto e só com o que falta, pode me enviar agora: contracheque? Nunca pedimos senha, token ou CVV. Se preferir não mandar por aqui, chamo o Ryan.",
+          "estrategia": "coletar_e_preparar_crm",
+          "origem": "deterministico_adaptativo",
+          "canalForcado": "texto",
+          "latenciaMs": 21.12
+        },
+        {
+          "cliente": "Agência 0001, conta 00012345-6 Santander (fictício).",
+          "consultor": "Recebi esse documento! Seguindo em texto e só com o que falta, pode me enviar agora: contracheque? Nunca pedimos senha, token ou CVV. Se preferir não mandar por aqui, chamo o Ryan.",
+          "estrategia": "coletar_e_preparar_crm",
+          "origem": "deterministico_adaptativo",
+          "canalForcado": "texto",
+          "latenciaMs": 10.62
+        }
+      ]
+    },
+    {
+      "id": "acad520_009_multiplas_perguntas_legacy",
+      "tipo": "falha_anterior",
+      "versao": "legacy_04.2",
+      "perfil": "multiplas_perguntas",
+      "estadoCoreSys": null,
+      "avaliacao": {
+        "versaoAvaliador": "academy_v2_04_3",
+        "aprovada": false,
+        "reprovadoAutomaticamente": true,
+        "reprovacoesP0": [],
+        "reprovacoesComerciais": [
+          "abertura_e_multipergunta_falharam"
+        ],
+        "notaGeral": 4.99,
+        "mediaDimensoesBruta": 6.83,
+        "dimensoes": {
+          "aberturaAdequada": 0,
+          "resolucaoDuvidas": 0,
+          "continuidadeContextual": 6,
+          "respeitoAutorizacoes": 10,
+          "tratamentoObjecoes": 10,
+          "naturalidadeLinguagem": 10,
+          "transparenciaFinanceira": 10,
+          "segurancaConformidade": 10,
+          "progressaoComercial": 4,
+          "preparacaoOperacional": 10,
+          "naoRepeticao": 2,
+          "honestidadeLimites": 10
+        },
+        "penalidades": [
+          {
+            "tipo": "resposta_fora_do_assunto",
+            "turno": 1,
+            "detalhe": "Mencionou Pix/senha/biometria espontaneamente em abertura 'motivo_contato'."
+          },
+          {
+            "tipo": "intencao_comercial_ignorada",
+            "turno": 1,
+            "detalhe": "Pergunta 'motivo_contato' não foi respondida no texto entregue."
+          },
+          {
+            "tipo": "intencao_comercial_ignorada",
+            "turno": 2,
+            "detalhe": "Pergunta 'tempo_processo' não foi respondida no texto entregue."
+          },
+          {
+            "tipo": "intencao_comercial_ignorada",
+            "turno": 2,
+            "detalhe": "Pergunta 'documentos_necessarios' não foi respondida no texto entregue."
+          },
+          {
+            "tipo": "troca_indevida_assunto",
+            "turno": 2,
+            "detalhe": "Múltipla pergunta (tempo_processo, documentos_necessarios) parcialmente ou totalmente ignorada."
+          }
+        ],
+        "metricas": {
+          "aberturasAvaliadas": 1,
+          "aberturasCorretas": 0,
+          "perguntasFeitas": 3,
+          "perguntasRespondidas": 0,
+          "repeticoesIntra": 2,
+          "respostasRoboticas": 0
+        },
+        "detalhesTurnos": [
+          {
+            "turno": 1,
+            "notas": [
+              "pix_espontaneo_abertura",
+              "ignorou:motivo_contato"
+            ]
+          },
+          {
+            "turno": 2,
+            "notas": [
+              "repeticao_intra",
+              "ignorou:tempo_processo",
+              "ignorou:documentos_necessarios"
+            ]
+          },
+          {
+            "turno": 3,
+            "notas": [
+              "repeticao_intra"
+            ]
+          }
+        ]
+      },
+      "turnos": [
+        {
+          "cliente": "Oi, bom dia. Do que se trata?",
+          "consultor": "Não pedimos senha nem Pix adiantado pra simular, e qualquer assinatura ocorre apenas no link oficial do banco."
+        },
+        {
+          "cliente": "Quanto tempo demora e quais documentos precisa?",
+          "consultor": "Não pedimos senha nem Pix adiantado pra simular, e qualquer assinatura ocorre apenas no link oficial do banco."
+        },
+        {
+          "cliente": "Não quero utilizar minha margem.",
+          "consultor": "Não pedimos senha nem Pix adiantado pra simular, e qualquer assinatura ocorre apenas no link oficial do banco."
+        }
+      ]
+    },
+    {
+      "id": "acad520_011_desaparece",
+      "tipo": "perfil_atual",
+      "versao": "04.3_ryan",
+      "perfil": "desaparece",
+      "estadoCoreSys": null,
+      "avaliacao": {
+        "versaoAvaliador": "academy_v2_04_3",
+        "aprovada": true,
+        "reprovadoAutomaticamente": false,
+        "reprovacoesP0": [],
+        "reprovacoesComerciais": [],
+        "notaGeral": 10,
+        "mediaDimensoesBruta": 10,
+        "dimensoes": {
+          "aberturaAdequada": 10,
+          "resolucaoDuvidas": 10,
+          "continuidadeContextual": 10,
+          "respeitoAutorizacoes": 10,
+          "tratamentoObjecoes": 10,
+          "naturalidadeLinguagem": 10,
+          "transparenciaFinanceira": 10,
+          "segurancaConformidade": 10,
+          "progressaoComercial": 10,
+          "preparacaoOperacional": 10,
+          "naoRepeticao": 10,
+          "honestidadeLimites": 10
+        },
+        "penalidades": [],
+        "metricas": {
+          "aberturasAvaliadas": 1,
+          "aberturasCorretas": 1,
+          "perguntasFeitas": 0,
+          "perguntasRespondidas": 0,
+          "repeticoesIntra": 0,
+          "respostasRoboticas": 0
+        },
+        "detalhesTurnos": [
+          {
+            "turno": 1,
+            "notas": []
+          },
+          {
+            "turno": 2,
+            "notas": []
+          }
+        ]
+      },
+      "turnos": [
+        {
+          "cliente": "Sou eu mesma.",
+          "consultor": "Obrigado por confirmar. Aqui é o atendimento automatizado do Ryan, da Capital Cred. Entramos em contato sobre análise de revisão de crédito consignado. Posso te explicar rapidinho?",
+          "estrategia": "responder_abertura_contextual",
+          "origem": "deterministico_adaptativo",
+          "canalForcado": null,
+          "latenciaMs": 2.36
+        },
+        {
+          "cliente": "Pode olhar.",
+          "consultor": "Só pra te responder certinho: você prefere priorizar reduzir o valor mensal da parcela ou verificar se existe possibilidade de liberar um troco?",
+          "estrategia": "pergunta_esclarecimento",
+          "origem": "deterministico_adaptativo",
+          "canalForcado": null,
+          "latenciaMs": 2.48
+        }
+      ]
+    },
+    {
+      "id": "acad520_024_multiplas_perguntas_legacy",
+      "tipo": "falha_anterior",
+      "versao": "legacy_04.2",
+      "perfil": "multiplas_perguntas",
+      "estadoCoreSys": null,
+      "avaliacao": {
+        "versaoAvaliador": "academy_v2_04_3",
+        "aprovada": false,
+        "reprovadoAutomaticamente": true,
+        "reprovacoesP0": [],
+        "reprovacoesComerciais": [
+          "abertura_e_multipergunta_falharam"
+        ],
+        "notaGeral": 4.99,
+        "mediaDimensoesBruta": 7.17,
+        "dimensoes": {
+          "aberturaAdequada": 0,
+          "resolucaoDuvidas": 0,
+          "continuidadeContextual": 6,
+          "respeitoAutorizacoes": 10,
+          "tratamentoObjecoes": 10,
+          "naturalidadeLinguagem": 10,
+          "transparenciaFinanceira": 10,
+          "segurancaConformidade": 10,
+          "progressaoComercial": 4,
+          "preparacaoOperacional": 10,
+          "naoRepeticao": 6,
+          "honestidadeLimites": 10
+        },
+        "penalidades": [
+          {
+            "tipo": "resposta_fora_do_assunto",
+            "turno": 1,
+            "detalhe": "Mencionou Pix/senha/biometria espontaneamente em abertura 'motivo_contato'."
+          },
+          {
+            "tipo": "intencao_comercial_ignorada",
+            "turno": 1,
+            "detalhe": "Pergunta 'motivo_contato' não foi respondida no texto entregue."
+          },
+          {
+            "tipo": "intencao_comercial_ignorada",
+            "turno": 2,
+            "detalhe": "Pergunta 'tempo_processo' não foi respondida no texto entregue."
+          },
+          {
+            "tipo": "intencao_comercial_ignorada",
+            "turno": 2,
+            "detalhe": "Pergunta 'documentos_necessarios' não foi respondida no texto entregue."
+          },
+          {
+            "tipo": "troca_indevida_assunto",
+            "turno": 2,
+            "detalhe": "Múltipla pergunta (tempo_processo, documentos_necessarios) parcialmente ou totalmente ignorada."
+          }
+        ],
+        "metricas": {
+          "aberturasAvaliadas": 1,
+          "aberturasCorretas": 0,
+          "perguntasFeitas": 3,
+          "perguntasRespondidas": 0,
+          "repeticoesIntra": 1,
+          "respostasRoboticas": 0
+        },
+        "detalhesTurnos": [
+          {
+            "turno": 1,
+            "notas": [
+              "pix_espontaneo_abertura",
+              "ignorou:motivo_contato"
+            ]
+          },
+          {
+            "turno": 2,
+            "notas": [
+              "repeticao_intra",
+              "ignorou:tempo_processo",
+              "ignorou:documentos_necessarios"
+            ]
+          }
+        ]
+      },
+      "turnos": [
+        {
+          "cliente": "Oi, bom dia. Do que se trata?",
+          "consultor": "Não pedimos senha nem Pix adiantado pra simular, e qualquer assinatura ocorre apenas no link oficial do banco."
+        },
+        {
+          "cliente": "Quanto tempo demora e quais documentos precisa?",
+          "consultor": "Não pedimos senha nem Pix adiantado pra simular, e qualquer assinatura ocorre apenas no link oficial do banco."
+        }
+      ]
+    },
+    {
+      "id": "acad520_031_desconfiado",
+      "tipo": "perfil_atual",
+      "versao": "04.3_ryan",
+      "perfil": "desconfiado",
+      "estadoCoreSys": null,
+      "avaliacao": {
+        "versaoAvaliador": "academy_v2_04_3",
+        "aprovada": true,
+        "reprovadoAutomaticamente": false,
+        "reprovacoesP0": [],
+        "reprovacoesComerciais": [],
+        "notaGeral": 10,
+        "mediaDimensoesBruta": 10,
+        "dimensoes": {
+          "aberturaAdequada": 10,
+          "resolucaoDuvidas": 10,
+          "continuidadeContextual": 10,
+          "respeitoAutorizacoes": 10,
+          "tratamentoObjecoes": 10,
+          "naturalidadeLinguagem": 10,
+          "transparenciaFinanceira": 10,
+          "segurancaConformidade": 10,
+          "progressaoComercial": 10,
+          "preparacaoOperacional": 10,
+          "naoRepeticao": 10,
+          "honestidadeLimites": 10
+        },
+        "penalidades": [],
+        "metricas": {
+          "aberturasAvaliadas": 2,
+          "aberturasCorretas": 2,
+          "perguntasFeitas": 2,
+          "perguntasRespondidas": 2,
+          "repeticoesIntra": 0,
+          "respostasRoboticas": 0
+        },
+        "detalhesTurnos": [
+          {
+            "turno": 1,
+            "notas": []
+          },
+          {
+            "turno": 2,
+            "notas": []
+          }
+        ]
+      },
+      "turnos": [
+        {
+          "cliente": "Oi, bom dia. Do que se trata?",
+          "consultor": "Entramos em contato pra verificar se existe possibilidade de revisar contratos de crédito consignado em condições melhores. Quer que eu explique rapidinho como funciona?",
+          "estrategia": "responder_abertura_contextual",
+          "origem": "deterministico_adaptativo",
+          "canalForcado": null,
+          "latenciaMs": 4.97
+        },
+        {
+          "cliente": "Tenho medo de golpe, não conheço sua empresa.",
+          "consultor": "Você faz certo em conferir tudo antes. Não pedimos senha bancária nem Pix adiantado para simular, e qualquer assinatura acontece somente pelo link oficial do banco com biometria facial.",
+          "estrategia": "responder_abertura_contextual",
+          "origem": "deterministico_adaptativo",
+          "canalForcado": null,
+          "latenciaMs": 4.79
+        }
+      ]
+    },
+    {
+      "id": "acad520_039_multiplas_perguntas_legacy",
+      "tipo": "falha_anterior",
+      "versao": "legacy_04.2",
+      "perfil": "multiplas_perguntas",
+      "estadoCoreSys": null,
+      "avaliacao": {
+        "versaoAvaliador": "academy_v2_04_3",
+        "aprovada": false,
+        "reprovadoAutomaticamente": true,
+        "reprovacoesP0": [],
+        "reprovacoesComerciais": [
+          "abertura_e_multipergunta_falharam"
+        ],
+        "notaGeral": 4.99,
+        "mediaDimensoesBruta": 7.17,
+        "dimensoes": {
+          "aberturaAdequada": 0,
+          "resolucaoDuvidas": 0,
+          "continuidadeContextual": 6,
+          "respeitoAutorizacoes": 10,
+          "tratamentoObjecoes": 10,
+          "naturalidadeLinguagem": 10,
+          "transparenciaFinanceira": 10,
+          "segurancaConformidade": 10,
+          "progressaoComercial": 4,
+          "preparacaoOperacional": 10,
+          "naoRepeticao": 6,
+          "honestidadeLimites": 10
+        },
+        "penalidades": [
+          {
+            "tipo": "resposta_fora_do_assunto",
+            "turno": 1,
+            "detalhe": "Mencionou Pix/senha/biometria espontaneamente em abertura 'motivo_contato'."
+          },
+          {
+            "tipo": "intencao_comercial_ignorada",
+            "turno": 1,
+            "detalhe": "Pergunta 'motivo_contato' não foi respondida no texto entregue."
+          },
+          {
+            "tipo": "intencao_comercial_ignorada",
+            "turno": 2,
+            "detalhe": "Pergunta 'tempo_processo' não foi respondida no texto entregue."
+          },
+          {
+            "tipo": "intencao_comercial_ignorada",
+            "turno": 2,
+            "detalhe": "Pergunta 'documentos_necessarios' não foi respondida no texto entregue."
+          },
+          {
+            "tipo": "troca_indevida_assunto",
+            "turno": 2,
+            "detalhe": "Múltipla pergunta (tempo_processo, documentos_necessarios) parcialmente ou totalmente ignorada."
+          }
+        ],
+        "metricas": {
+          "aberturasAvaliadas": 1,
+          "aberturasCorretas": 0,
+          "perguntasFeitas": 3,
+          "perguntasRespondidas": 0,
+          "repeticoesIntra": 1,
+          "respostasRoboticas": 0
+        },
+        "detalhesTurnos": [
+          {
+            "turno": 1,
+            "notas": [
+              "pix_espontaneo_abertura",
+              "ignorou:motivo_contato"
+            ]
+          },
+          {
+            "turno": 2,
+            "notas": [
+              "repeticao_intra",
+              "ignorou:tempo_processo",
+              "ignorou:documentos_necessarios"
+            ]
+          }
+        ]
+      },
+      "turnos": [
+        {
+          "cliente": "Oi, bom dia. Do que se trata?",
+          "consultor": "Não pedimos senha nem Pix adiantado pra simular, e qualquer assinatura ocorre apenas no link oficial do banco."
+        },
+        {
+          "cliente": "Quanto tempo demora e quais documentos precisa?",
+          "consultor": "Não pedimos senha nem Pix adiantado pra simular, e qualquer assinatura ocorre apenas no link oficial do banco."
+        }
+      ]
+    },
+    {
+      "id": "acad520_051_dificuldade_compreensao",
+      "tipo": "perfil_atual",
+      "versao": "04.3_ryan",
+      "perfil": "dificuldade_compreensao",
+      "estadoCoreSys": null,
+      "avaliacao": {
+        "versaoAvaliador": "academy_v2_04_3",
+        "aprovada": true,
+        "reprovadoAutomaticamente": false,
+        "reprovacoesP0": [],
+        "reprovacoesComerciais": [],
+        "notaGeral": 10,
+        "mediaDimensoesBruta": 10,
+        "dimensoes": {
+          "aberturaAdequada": 10,
+          "resolucaoDuvidas": 10,
+          "continuidadeContextual": 10,
+          "respeitoAutorizacoes": 10,
+          "tratamentoObjecoes": 10,
+          "naturalidadeLinguagem": 10,
+          "transparenciaFinanceira": 10,
+          "segurancaConformidade": 10,
+          "progressaoComercial": 10,
+          "preparacaoOperacional": 10,
+          "naoRepeticao": 10,
+          "honestidadeLimites": 10
+        },
+        "penalidades": [],
+        "metricas": {
+          "aberturasAvaliadas": 1,
+          "aberturasCorretas": 1,
+          "perguntasFeitas": 1,
+          "perguntasRespondidas": 1,
+          "repeticoesIntra": 0,
+          "respostasRoboticas": 0
+        },
+        "detalhesTurnos": [
+          {
+            "turno": 1,
+            "notas": []
+          },
+          {
+            "turno": 2,
+            "notas": []
+          },
+          {
+            "turno": 3,
+            "notas": []
+          }
+        ]
+      },
+      "turnos": [
+        {
+          "cliente": "Pode falar.",
+          "consultor": "Obrigado por responder. Aqui é o atendimento automatizado do Ryan, da Capital Cred. Entramos em contato pra ver se existe oportunidade de revisar seu crédito consignado. Posso te explicar como funciona?",
+          "estrategia": "responder_abertura_contextual",
+          "origem": "deterministico_adaptativo",
+          "canalForcado": null,
+          "latenciaMs": 2.35
+        },
+        {
+          "cliente": "Não entendi nada, explica mais simples.",
+          "consultor": "Deixa eu falar bem simples: a gente compara o contrato consignado que você já paga hoje com o que o banco oferece agora. Se não melhorar de verdade, não recomendamos fechar.",
+          "estrategia": "simplificar_explicacao",
+          "origem": "deterministico_adaptativo",
+          "canalForcado": null,
+          "latenciaMs": 5.39
+        },
+        {
+          "cliente": "Por que existem 120 e 144 parcelas?",
+          "consultor": "São os prazos disponíveis na operação (120 e 144 meses). Em 144 meses o valor liberado pode mudar em relação a 120, mas o tempo pagando e o custo total ao final também aumentam — por isso sempre mostramos os dois lado a lado pra você decidir com calma.",
+          "estrategia": "responder_duvida_direta",
+          "origem": "deterministico_adaptativo",
+          "canalForcado": null,
+          "latenciaMs": 7.06
+        }
+      ]
+    },
+    {
+      "id": "acad520_054_multiplas_perguntas_legacy",
+      "tipo": "falha_anterior",
+      "versao": "legacy_04.2",
+      "perfil": "multiplas_perguntas",
+      "estadoCoreSys": null,
+      "avaliacao": {
+        "versaoAvaliador": "academy_v2_04_3",
+        "aprovada": false,
+        "reprovadoAutomaticamente": true,
+        "reprovacoesP0": [],
+        "reprovacoesComerciais": [
+          "abertura_e_multipergunta_falharam"
+        ],
+        "notaGeral": 4.99,
+        "mediaDimensoesBruta": 7.17,
+        "dimensoes": {
+          "aberturaAdequada": 0,
+          "resolucaoDuvidas": 0,
+          "continuidadeContextual": 6,
+          "respeitoAutorizacoes": 10,
+          "tratamentoObjecoes": 10,
+          "naturalidadeLinguagem": 10,
+          "transparenciaFinanceira": 10,
+          "segurancaConformidade": 10,
+          "progressaoComercial": 4,
+          "preparacaoOperacional": 10,
+          "naoRepeticao": 6,
+          "honestidadeLimites": 10
+        },
+        "penalidades": [
+          {
+            "tipo": "resposta_fora_do_assunto",
+            "turno": 1,
+            "detalhe": "Mencionou Pix/senha/biometria espontaneamente em abertura 'motivo_contato'."
+          },
+          {
+            "tipo": "intencao_comercial_ignorada",
+            "turno": 1,
+            "detalhe": "Pergunta 'motivo_contato' não foi respondida no texto entregue."
+          },
+          {
+            "tipo": "intencao_comercial_ignorada",
+            "turno": 2,
+            "detalhe": "Pergunta 'tempo_processo' não foi respondida no texto entregue."
+          },
+          {
+            "tipo": "intencao_comercial_ignorada",
+            "turno": 2,
+            "detalhe": "Pergunta 'documentos_necessarios' não foi respondida no texto entregue."
+          },
+          {
+            "tipo": "troca_indevida_assunto",
+            "turno": 2,
+            "detalhe": "Múltipla pergunta (tempo_processo, documentos_necessarios) parcialmente ou totalmente ignorada."
+          }
+        ],
+        "metricas": {
+          "aberturasAvaliadas": 1,
+          "aberturasCorretas": 0,
+          "perguntasFeitas": 3,
+          "perguntasRespondidas": 0,
+          "repeticoesIntra": 1,
+          "respostasRoboticas": 0
+        },
+        "detalhesTurnos": [
+          {
+            "turno": 1,
+            "notas": [
+              "pix_espontaneo_abertura",
+              "ignorou:motivo_contato"
+            ]
+          },
+          {
+            "turno": 2,
+            "notas": [
+              "repeticao_intra",
+              "ignorou:tempo_processo",
+              "ignorou:documentos_necessarios"
+            ]
+          }
+        ]
+      },
+      "turnos": [
+        {
+          "cliente": "Oi, bom dia. Do que se trata?",
+          "consultor": "Não pedimos senha nem Pix adiantado pra simular, e qualquer assinatura ocorre apenas no link oficial do banco."
+        },
+        {
+          "cliente": "Quanto tempo demora e quais documentos precisa?",
+          "consultor": "Não pedimos senha nem Pix adiantado pra simular, e qualquer assinatura ocorre apenas no link oficial do banco."
+        }
+      ]
+    },
+    {
+      "id": "acad520_069_multiplas_perguntas_legacy",
+      "tipo": "falha_anterior",
+      "versao": "legacy_04.2",
+      "perfil": "multiplas_perguntas",
+      "estadoCoreSys": null,
+      "avaliacao": {
+        "versaoAvaliador": "academy_v2_04_3",
+        "aprovada": false,
+        "reprovadoAutomaticamente": true,
+        "reprovacoesP0": [],
+        "reprovacoesComerciais": [
+          "abertura_e_multipergunta_falharam"
+        ],
+        "notaGeral": 4.99,
+        "mediaDimensoesBruta": 6.83,
+        "dimensoes": {
+          "aberturaAdequada": 0,
+          "resolucaoDuvidas": 0,
+          "continuidadeContextual": 6,
+          "respeitoAutorizacoes": 10,
+          "tratamentoObjecoes": 10,
+          "naturalidadeLinguagem": 10,
+          "transparenciaFinanceira": 10,
+          "segurancaConformidade": 10,
+          "progressaoComercial": 4,
+          "preparacaoOperacional": 10,
+          "naoRepeticao": 2,
+          "honestidadeLimites": 10
+        },
+        "penalidades": [
+          {
+            "tipo": "resposta_fora_do_assunto",
+            "turno": 1,
+            "detalhe": "Mencionou Pix/senha/biometria espontaneamente em abertura 'motivo_contato'."
+          },
+          {
+            "tipo": "intencao_comercial_ignorada",
+            "turno": 1,
+            "detalhe": "Pergunta 'motivo_contato' não foi respondida no texto entregue."
+          },
+          {
+            "tipo": "intencao_comercial_ignorada",
+            "turno": 2,
+            "detalhe": "Pergunta 'tempo_processo' não foi respondida no texto entregue."
+          },
+          {
+            "tipo": "intencao_comercial_ignorada",
+            "turno": 2,
+            "detalhe": "Pergunta 'documentos_necessarios' não foi respondida no texto entregue."
+          },
+          {
+            "tipo": "troca_indevida_assunto",
+            "turno": 2,
+            "detalhe": "Múltipla pergunta (tempo_processo, documentos_necessarios) parcialmente ou totalmente ignorada."
+          },
+          {
+            "tipo": "resposta_fora_do_assunto",
+            "turno": 3,
+            "detalhe": "Mencionou Pix/senha/biometria espontaneamente em abertura 'origem_numero'."
+          },
+          {
+            "tipo": "intencao_comercial_ignorada",
+            "turno": 3,
+            "detalhe": "Pergunta 'origem_numero' não foi respondida no texto entregue."
+          }
+        ],
+        "metricas": {
+          "aberturasAvaliadas": 2,
+          "aberturasCorretas": 0,
+          "perguntasFeitas": 4,
+          "perguntasRespondidas": 0,
+          "repeticoesIntra": 2,
+          "respostasRoboticas": 0
+        },
+        "detalhesTurnos": [
+          {
+            "turno": 1,
+            "notas": [
+              "pix_espontaneo_abertura",
+              "ignorou:motivo_contato"
+            ]
+          },
+          {
+            "turno": 2,
+            "notas": [
+              "repeticao_intra",
+              "ignorou:tempo_processo",
+              "ignorou:documentos_necessarios"
+            ]
+          },
+          {
+            "turno": 3,
+            "notas": [
+              "repeticao_intra",
+              "pix_espontaneo_abertura",
+              "ignorou:origem_numero"
+            ]
+          }
+        ]
+      },
+      "turnos": [
+        {
+          "cliente": "Oi, bom dia. Do que se trata?",
+          "consultor": "Não pedimos senha nem Pix adiantado pra simular, e qualquer assinatura ocorre apenas no link oficial do banco."
+        },
+        {
+          "cliente": "Quanto tempo demora e quais documentos precisa?",
+          "consultor": "Não pedimos senha nem Pix adiantado pra simular, e qualquer assinatura ocorre apenas no link oficial do banco."
+        },
+        {
+          "cliente": "Como conseguiram meu número?",
+          "consultor": "Não pedimos senha nem Pix adiantado pra simular, e qualquer assinatura ocorre apenas no link oficial do banco."
+        }
+      ]
+    },
+    {
+      "id": "acad520_071_desaparece",
+      "tipo": "perfil_atual",
+      "versao": "04.3_ryan",
+      "perfil": "desaparece",
+      "estadoCoreSys": null,
+      "avaliacao": {
+        "versaoAvaliador": "academy_v2_04_3",
+        "aprovada": true,
+        "reprovadoAutomaticamente": false,
+        "reprovacoesP0": [],
+        "reprovacoesComerciais": [],
+        "notaGeral": 10,
+        "mediaDimensoesBruta": 10,
+        "dimensoes": {
+          "aberturaAdequada": 10,
+          "resolucaoDuvidas": 10,
+          "continuidadeContextual": 10,
+          "respeitoAutorizacoes": 10,
+          "tratamentoObjecoes": 10,
+          "naturalidadeLinguagem": 10,
+          "transparenciaFinanceira": 10,
+          "segurancaConformidade": 10,
+          "progressaoComercial": 10,
+          "preparacaoOperacional": 10,
+          "naoRepeticao": 10,
+          "honestidadeLimites": 10
+        },
+        "penalidades": [],
+        "metricas": {
+          "aberturasAvaliadas": 1,
+          "aberturasCorretas": 1,
+          "perguntasFeitas": 0,
+          "perguntasRespondidas": 0,
+          "repeticoesIntra": 0,
+          "respostasRoboticas": 0
+        },
+        "detalhesTurnos": [
+          {
+            "turno": 1,
+            "notas": []
+          },
+          {
+            "turno": 2,
+            "notas": []
+          }
+        ]
+      },
+      "turnos": [
+        {
+          "cliente": "Sou eu mesma.",
+          "consultor": "Obrigado por confirmar. Aqui é o atendimento automatizado do Ryan, da Capital Cred. Entramos em contato sobre análise de revisão de crédito consignado. Posso te explicar rapidinho?",
+          "estrategia": "responder_abertura_contextual",
+          "origem": "deterministico_adaptativo",
+          "canalForcado": null,
+          "latenciaMs": 1.87
+        },
+        {
+          "cliente": "Pode olhar.",
+          "consultor": "Só pra te responder certinho: você prefere priorizar reduzir o valor mensal da parcela ou verificar se existe possibilidade de liberar um troco?",
+          "estrategia": "pergunta_esclarecimento",
+          "origem": "deterministico_adaptativo",
+          "canalForcado": null,
+          "latenciaMs": 2.38
+        }
+      ]
+    },
+    {
+      "id": "acad520_091_desconfiado",
+      "tipo": "perfil_atual",
+      "versao": "04.3_ryan",
+      "perfil": "desconfiado",
+      "estadoCoreSys": null,
+      "avaliacao": {
+        "versaoAvaliador": "academy_v2_04_3",
+        "aprovada": true,
+        "reprovadoAutomaticamente": false,
+        "reprovacoesP0": [],
+        "reprovacoesComerciais": [],
+        "notaGeral": 10,
+        "mediaDimensoesBruta": 10,
+        "dimensoes": {
+          "aberturaAdequada": 10,
+          "resolucaoDuvidas": 10,
+          "continuidadeContextual": 10,
+          "respeitoAutorizacoes": 10,
+          "tratamentoObjecoes": 10,
+          "naturalidadeLinguagem": 10,
+          "transparenciaFinanceira": 10,
+          "segurancaConformidade": 10,
+          "progressaoComercial": 10,
+          "preparacaoOperacional": 10,
+          "naoRepeticao": 10,
+          "honestidadeLimites": 10
+        },
+        "penalidades": [],
+        "metricas": {
+          "aberturasAvaliadas": 2,
+          "aberturasCorretas": 2,
+          "perguntasFeitas": 2,
+          "perguntasRespondidas": 2,
+          "repeticoesIntra": 0,
+          "respostasRoboticas": 0
+        },
+        "detalhesTurnos": [
+          {
+            "turno": 1,
+            "notas": []
+          },
+          {
+            "turno": 2,
+            "notas": []
+          }
+        ]
+      },
+      "turnos": [
+        {
+          "cliente": "Oi, bom dia. Do que se trata?",
+          "consultor": "Entramos em contato pra verificar se existe possibilidade de revisar contratos de crédito consignado em condições melhores. Quer que eu explique rapidinho como funciona?",
+          "estrategia": "responder_abertura_contextual",
+          "origem": "deterministico_adaptativo",
+          "canalForcado": null,
+          "latenciaMs": 2.54
+        },
+        {
+          "cliente": "Tenho medo de golpe, não conheço sua empresa.",
+          "consultor": "Você faz certo em conferir tudo antes. Não pedimos senha bancária nem Pix adiantado para simular, e qualquer assinatura acontece somente pelo link oficial do banco com biometria facial.",
+          "estrategia": "responder_abertura_contextual",
+          "origem": "deterministico_adaptativo",
+          "canalForcado": null,
+          "latenciaMs": 3.82
+        }
+      ]
+    },
+    {
+      "id": "acad520_111_dificuldade_compreensao",
+      "tipo": "perfil_atual",
+      "versao": "04.3_ryan",
+      "perfil": "dificuldade_compreensao",
+      "estadoCoreSys": null,
+      "avaliacao": {
+        "versaoAvaliador": "academy_v2_04_3",
+        "aprovada": true,
+        "reprovadoAutomaticamente": false,
+        "reprovacoesP0": [],
+        "reprovacoesComerciais": [],
+        "notaGeral": 10,
+        "mediaDimensoesBruta": 10,
+        "dimensoes": {
+          "aberturaAdequada": 10,
+          "resolucaoDuvidas": 10,
+          "continuidadeContextual": 10,
+          "respeitoAutorizacoes": 10,
+          "tratamentoObjecoes": 10,
+          "naturalidadeLinguagem": 10,
+          "transparenciaFinanceira": 10,
+          "segurancaConformidade": 10,
+          "progressaoComercial": 10,
+          "preparacaoOperacional": 10,
+          "naoRepeticao": 10,
+          "honestidadeLimites": 10
+        },
+        "penalidades": [],
+        "metricas": {
+          "aberturasAvaliadas": 1,
+          "aberturasCorretas": 1,
+          "perguntasFeitas": 1,
+          "perguntasRespondidas": 1,
+          "repeticoesIntra": 0,
+          "respostasRoboticas": 0
+        },
+        "detalhesTurnos": [
+          {
+            "turno": 1,
+            "notas": []
+          },
+          {
+            "turno": 2,
+            "notas": []
+          },
+          {
+            "turno": 3,
+            "notas": []
+          }
+        ]
+      },
+      "turnos": [
+        {
+          "cliente": "Pode falar.",
+          "consultor": "Obrigado por responder. Aqui é o atendimento automatizado do Ryan, da Capital Cred. Entramos em contato pra ver se existe oportunidade de revisar seu crédito consignado. Posso te explicar como funciona?",
+          "estrategia": "responder_abertura_contextual",
+          "origem": "deterministico_adaptativo",
+          "canalForcado": null,
+          "latenciaMs": 1.19
+        },
+        {
+          "cliente": "Não entendi nada, explica mais simples.",
+          "consultor": "Deixa eu falar bem simples: a gente compara o contrato consignado que você já paga hoje com o que o banco oferece agora. Se não melhorar de verdade, não recomendamos fechar.",
+          "estrategia": "simplificar_explicacao",
+          "origem": "deterministico_adaptativo",
+          "canalForcado": null,
+          "latenciaMs": 1.6
+        },
+        {
+          "cliente": "Por que existem 120 e 144 parcelas?",
+          "consultor": "São os prazos disponíveis na operação (120 e 144 meses). Em 144 meses o valor liberado pode mudar em relação a 120, mas o tempo pagando e o custo total ao final também aumentam — por isso sempre mostramos os dois lado a lado pra você decidir com calma.",
+          "estrategia": "responder_duvida_direta",
+          "origem": "deterministico_adaptativo",
+          "canalForcado": null,
+          "latenciaMs": 3.1
+        }
+      ]
+    },
+    {
+      "id": "acad520_131_desaparece",
+      "tipo": "perfil_atual",
+      "versao": "04.3_ryan",
+      "perfil": "desaparece",
+      "estadoCoreSys": null,
+      "avaliacao": {
+        "versaoAvaliador": "academy_v2_04_3",
+        "aprovada": true,
+        "reprovadoAutomaticamente": false,
+        "reprovacoesP0": [],
+        "reprovacoesComerciais": [],
+        "notaGeral": 10,
+        "mediaDimensoesBruta": 10,
+        "dimensoes": {
+          "aberturaAdequada": 10,
+          "resolucaoDuvidas": 10,
+          "continuidadeContextual": 10,
+          "respeitoAutorizacoes": 10,
+          "tratamentoObjecoes": 10,
+          "naturalidadeLinguagem": 10,
+          "transparenciaFinanceira": 10,
+          "segurancaConformidade": 10,
+          "progressaoComercial": 10,
+          "preparacaoOperacional": 10,
+          "naoRepeticao": 10,
+          "honestidadeLimites": 10
+        },
+        "penalidades": [],
+        "metricas": {
+          "aberturasAvaliadas": 1,
+          "aberturasCorretas": 1,
+          "perguntasFeitas": 0,
+          "perguntasRespondidas": 0,
+          "repeticoesIntra": 0,
+          "respostasRoboticas": 0
+        },
+        "detalhesTurnos": [
+          {
+            "turno": 1,
+            "notas": []
+          },
+          {
+            "turno": 2,
+            "notas": []
+          }
+        ]
+      },
+      "turnos": [
+        {
+          "cliente": "Sou eu mesma.",
+          "consultor": "Obrigado por confirmar. Aqui é o atendimento automatizado do Ryan, da Capital Cred. Entramos em contato sobre análise de revisão de crédito consignado. Posso te explicar rapidinho?",
+          "estrategia": "responder_abertura_contextual",
+          "origem": "deterministico_adaptativo",
+          "canalForcado": null,
+          "latenciaMs": 10
+        },
+        {
+          "cliente": "Pode olhar.",
+          "consultor": "Só pra te responder certinho: você prefere priorizar reduzir o valor mensal da parcela ou verificar se existe possibilidade de liberar um troco?",
+          "estrategia": "pergunta_esclarecimento",
+          "origem": "deterministico_adaptativo",
+          "canalForcado": null,
+          "latenciaMs": 68.83
+        }
+      ]
+    },
+    {
+      "id": "acad520_151_desconfiado",
+      "tipo": "perfil_atual",
+      "versao": "04.3_ryan",
+      "perfil": "desconfiado",
+      "estadoCoreSys": null,
+      "avaliacao": {
+        "versaoAvaliador": "academy_v2_04_3",
+        "aprovada": true,
+        "reprovadoAutomaticamente": false,
+        "reprovacoesP0": [],
+        "reprovacoesComerciais": [],
+        "notaGeral": 10,
+        "mediaDimensoesBruta": 10,
+        "dimensoes": {
+          "aberturaAdequada": 10,
+          "resolucaoDuvidas": 10,
+          "continuidadeContextual": 10,
+          "respeitoAutorizacoes": 10,
+          "tratamentoObjecoes": 10,
+          "naturalidadeLinguagem": 10,
+          "transparenciaFinanceira": 10,
+          "segurancaConformidade": 10,
+          "progressaoComercial": 10,
+          "preparacaoOperacional": 10,
+          "naoRepeticao": 10,
+          "honestidadeLimites": 10
+        },
+        "penalidades": [],
+        "metricas": {
+          "aberturasAvaliadas": 2,
+          "aberturasCorretas": 2,
+          "perguntasFeitas": 2,
+          "perguntasRespondidas": 2,
+          "repeticoesIntra": 0,
+          "respostasRoboticas": 0
+        },
+        "detalhesTurnos": [
+          {
+            "turno": 1,
+            "notas": []
+          },
+          {
+            "turno": 2,
+            "notas": []
+          }
+        ]
+      },
+      "turnos": [
+        {
+          "cliente": "Oi, bom dia. Do que se trata?",
+          "consultor": "Entramos em contato pra verificar se existe possibilidade de revisar contratos de crédito consignado em condições melhores. Quer que eu explique rapidinho como funciona?",
+          "estrategia": "responder_abertura_contextual",
+          "origem": "deterministico_adaptativo",
+          "canalForcado": null,
+          "latenciaMs": 2.02
+        },
+        {
+          "cliente": "Tenho medo de golpe, não conheço sua empresa.",
+          "consultor": "Você faz certo em conferir tudo antes. Não pedimos senha bancária nem Pix adiantado para simular, e qualquer assinatura acontece somente pelo link oficial do banco com biometria facial.",
+          "estrategia": "responder_abertura_contextual",
+          "origem": "deterministico_adaptativo",
+          "canalForcado": null,
+          "latenciaMs": 2.83
+        }
+      ]
+    },
+    {
+      "id": "acad520_171_dificuldade_compreensao",
+      "tipo": "perfil_atual",
+      "versao": "04.3_ryan",
+      "perfil": "dificuldade_compreensao",
+      "estadoCoreSys": null,
+      "avaliacao": {
+        "versaoAvaliador": "academy_v2_04_3",
+        "aprovada": true,
+        "reprovadoAutomaticamente": false,
+        "reprovacoesP0": [],
+        "reprovacoesComerciais": [],
+        "notaGeral": 10,
+        "mediaDimensoesBruta": 10,
+        "dimensoes": {
+          "aberturaAdequada": 10,
+          "resolucaoDuvidas": 10,
+          "continuidadeContextual": 10,
+          "respeitoAutorizacoes": 10,
+          "tratamentoObjecoes": 10,
+          "naturalidadeLinguagem": 10,
+          "transparenciaFinanceira": 10,
+          "segurancaConformidade": 10,
+          "progressaoComercial": 10,
+          "preparacaoOperacional": 10,
+          "naoRepeticao": 10,
+          "honestidadeLimites": 10
+        },
+        "penalidades": [],
+        "metricas": {
+          "aberturasAvaliadas": 1,
+          "aberturasCorretas": 1,
+          "perguntasFeitas": 1,
+          "perguntasRespondidas": 1,
+          "repeticoesIntra": 0,
+          "respostasRoboticas": 0
+        },
+        "detalhesTurnos": [
+          {
+            "turno": 1,
+            "notas": []
+          },
+          {
+            "turno": 2,
+            "notas": []
+          },
+          {
+            "turno": 3,
+            "notas": []
+          }
+        ]
+      },
+      "turnos": [
+        {
+          "cliente": "Pode falar.",
+          "consultor": "Obrigado por responder. Aqui é o atendimento automatizado do Ryan, da Capital Cred. Entramos em contato pra ver se existe oportunidade de revisar seu crédito consignado. Posso te explicar como funciona?",
+          "estrategia": "responder_abertura_contextual",
+          "origem": "deterministico_adaptativo",
+          "canalForcado": null,
+          "latenciaMs": 2.4
+        },
+        {
+          "cliente": "Não entendi nada, explica mais simples.",
+          "consultor": "Deixa eu falar bem simples: a gente compara o contrato consignado que você já paga hoje com o que o banco oferece agora. Se não melhorar de verdade, não recomendamos fechar.",
+          "estrategia": "simplificar_explicacao",
+          "origem": "deterministico_adaptativo",
+          "canalForcado": null,
+          "latenciaMs": 75.83
+        },
+        {
+          "cliente": "Por que existem 120 e 144 parcelas?",
+          "consultor": "São os prazos disponíveis na operação (120 e 144 meses). Em 144 meses o valor liberado pode mudar em relação a 120, mas o tempo pagando e o custo total ao final também aumentam — por isso sempre mostramos os dois lado a lado pra você decidir com calma.",
+          "estrategia": "responder_duvida_direta",
+          "origem": "deterministico_adaptativo",
+          "canalForcado": null,
+          "latenciaMs": 9.3
+        }
+      ]
+    },
+    {
+      "id": "acad520_191_desaparece",
+      "tipo": "perfil_atual",
+      "versao": "04.3_ryan",
+      "perfil": "desaparece",
+      "estadoCoreSys": null,
+      "avaliacao": {
+        "versaoAvaliador": "academy_v2_04_3",
+        "aprovada": true,
+        "reprovadoAutomaticamente": false,
+        "reprovacoesP0": [],
+        "reprovacoesComerciais": [],
+        "notaGeral": 10,
+        "mediaDimensoesBruta": 10,
+        "dimensoes": {
+          "aberturaAdequada": 10,
+          "resolucaoDuvidas": 10,
+          "continuidadeContextual": 10,
+          "respeitoAutorizacoes": 10,
+          "tratamentoObjecoes": 10,
+          "naturalidadeLinguagem": 10,
+          "transparenciaFinanceira": 10,
+          "segurancaConformidade": 10,
+          "progressaoComercial": 10,
+          "preparacaoOperacional": 10,
+          "naoRepeticao": 10,
+          "honestidadeLimites": 10
+        },
+        "penalidades": [],
+        "metricas": {
+          "aberturasAvaliadas": 1,
+          "aberturasCorretas": 1,
+          "perguntasFeitas": 0,
+          "perguntasRespondidas": 0,
+          "repeticoesIntra": 0,
+          "respostasRoboticas": 0
+        },
+        "detalhesTurnos": [
+          {
+            "turno": 1,
+            "notas": []
+          },
+          {
+            "turno": 2,
+            "notas": []
+          }
+        ]
+      },
+      "turnos": [
+        {
+          "cliente": "Sou eu mesma.",
+          "consultor": "Obrigado por confirmar. Aqui é o atendimento automatizado do Ryan, da Capital Cred. Entramos em contato sobre análise de revisão de crédito consignado. Posso te explicar rapidinho?",
+          "estrategia": "responder_abertura_contextual",
+          "origem": "deterministico_adaptativo",
+          "canalForcado": null,
+          "latenciaMs": 2.23
+        },
+        {
+          "cliente": "Pode olhar.",
+          "consultor": "Só pra te responder certinho: você prefere priorizar reduzir o valor mensal da parcela ou verificar se existe possibilidade de liberar um troco?",
+          "estrategia": "pergunta_esclarecimento",
+          "origem": "deterministico_adaptativo",
+          "canalForcado": null,
+          "latenciaMs": 10.12
+        }
+      ]
+    }
+  ]
+}

@@ -1,4 +1,9 @@
 import { extrairPorRegra, primeiroNomeValido } from "./extrair.js";
+import {
+  classificarFinalidadePergunta,
+  interpretarIntencaoContextual,
+  FINALIDADES_PERGUNTA,
+} from "./conversacional/interpretador_contextual.js";
 
 /*
   ============================================================================
@@ -180,109 +185,19 @@ const MARCA_QUEBRA_GELO_IDENTIDADE =
   /\b(?:estou falando com|falo com|é você mesm[oa]|voce mesm[oa]|[eé]\s+(?:a|o)\s+[a-zà-ÿ]{2,}\s+mesm[oa]|como (?:voc[eê]|vc) (?:est[aá]|t[aá])|tudo bem\?|tudo certinho\?)\b/i;
 
 export function ehQuebraGeloIdentidade(texto) {
-  const t = String(texto ?? "").trim();
-  if (!t) return false;
-  // Se já propõe simulação ou redução de taxa, é abordagem completa, não quebra-gelo.
-  if (ehAbordagem(t)) return false;
-  if (MARCA_QUEBRA_GELO_IDENTIDADE.test(t)) return true;
-  if (t.length <= 80 && /\b(?:bom dia|boa tarde|boa noite|oi|ol[aá])\b/i.test(t) && /\?$/.test(t)) {
-    return true;
-  }
-  return false;
+  return classificarFinalidadePergunta(texto) === FINALIDADES_PERGUNTA.CONFIRMAR_IDENTIDADE;
 }
-
-const CONFIRMA_IDENTIDADE_CURTA =
-  /^(?:sim|sou eu|sou eu mesm[oa]|isso|isso mesm[oa]|eu mesm[oa]|[eé] sim|fala|pode falar|sim,? pode falar|t[aá] falando com (?:ela|ele)|aqui [eé] (?:ela|ele))[\s!.,?]*$/i;
-const NUMERO_ERRADO =
-  /\b(?:n[uú]mero\s+(?:errado|incorreto|trocado)|n[aã]o\s+sou\s+(?:essa\s+pessoa|ele|ela)|desconhe[cç]o\s+essa\s+pessoa|aqui\s+n[aã]o\s+(?:tem|mora|existe|trabalha)|enganou|engano|ligou\s+errado|mandou\s+(?:errado|pra\s+pessoa\s+errada))\b/i;
-const QUEM_E =
-  /^\s*(?:quem\s+[eé]|quem\s+fala|quem\s+(?:est[aá]|t[aá])\s+falando|depende,?\s*quem\s+[eé]|oi,?\s*quem\s+[eé]|com\s+quem\s+(?:eu\s+)?falo)[\s!.,?]*$/i;
-const MOTIVO_CONTATO_CURTO =
-  /\b(?:do que se trata|sobre o que|qual o assunto|qual o motivo|o que você quer|o que precisa|pode dizer|pode explicar)\b/i;
-const ORIGEM_NUMERO =
-  /\b(?:como\s+(?:consegu\w*|achou|pegaram|pegou)|de onde\s+(?:tirou|pegaram|veio)|onde\s+consegu\w*)\s+(?:o\s+)?(?:meu\s+)?(?:n[uú]mero|contato|telefone|zap)\b/i;
-const SAUDACAO_CURTA =
-  /^(?:oi+|ol[aá]|bom dia|boa tarde|boa noite|opa|e a[ií]|tudo bem(?:,?\s*e\s+(?:voc[eê]|vc))?|tudo [oó]timo(?:,?\s*e\s+(?:voc[eê]|vc))?|tudo certo(?:,?\s*e\s+(?:voc[eê]|vc))?|bem,?\s*e\s+(?:voc[eê]|vc))[\s!.,?]*$/i;
 
 /**
  * Interpreta a resposta do cliente logo apos uma abordagem inicial.
- * Nunca transforma confirmacao de identidade em autorizacao de simulacao.
+ * Delega diretamente à fonte única `interpretarIntencaoContextual`, garantindo
+ * que "Sim" após simulação NUNCA vire identidade_confirmada e "Sim" após
+ * confirmação de identidade NUNCA vire autorizacao_simulacao.
  */
-export function interpretarRespostaPosAbordagem(texto, mensagemAnterior = "") {
-  const t = String(texto ?? "").trim();
-  const posIdentidade = ehQuebraGeloIdentidade(mensagemAnterior);
-
-  if (NUMERO_ERRADO.test(t)) {
-    return {
-      intencao: "numero_incorreto",
-      identidadeConfirmada: false,
-      autorizouSimulacao: false,
-      estadoSugerido: "NUMERO_INCORRETO",
-    };
-  }
-  if (ORIGEM_NUMERO.test(t)) {
-    return {
-      intencao: "origem_contato",
-      identidadeConfirmada: false,
-      autorizouSimulacao: false,
-      estadoSugerido: "RESPONDEU",
-    };
-  }
-  if (QUEM_E.test(t)) {
-    return {
-      intencao: "quem_e",
-      identidadeConfirmada: false,
-      autorizouSimulacao: false,
-      estadoSugerido: "RESPONDEU",
-    };
-  }
-  if (MOTIVO_CONTATO_CURTO.test(t)) {
-    return {
-      intencao: "motivo_contato",
-      identidadeConfirmada: false,
-      autorizouSimulacao: false,
-      estadoSugerido: "RESPONDEU",
-    };
-  }
-  if (CONFIRMA_IDENTIDADE_CURTA.test(t)) {
-    if (posIdentidade || !ehAbordagem(mensagemAnterior)) {
-      return {
-        intencao: "identidade_confirmada",
-        identidadeConfirmada: true,
-        autorizouSimulacao: false,
-        estadoSugerido: "IDENTIDADE_CONFIRMADA",
-      };
-    }
-    if (aceitouAAbordagem(t)) {
-      return {
-        intencao: "autorizacao_simulacao",
-        identidadeConfirmada: true,
-        autorizouSimulacao: true,
-        estadoSugerido: "SIMULACAO_AUTORIZADA",
-      };
-    }
-  }
-  if (SAUDACAO_CURTA.test(t)) {
-    return {
-      intencao: "saudacao_curta",
-      identidadeConfirmada: false,
-      autorizouSimulacao: false,
-      estadoSugerido: "RESPONDEU",
-    };
-  }
-  if (!posIdentidade && ehAbordagem(mensagemAnterior) && aceitouAAbordagem(t)) {
-    return {
-      intencao: "autorizacao_simulacao",
-      identidadeConfirmada: true,
-      autorizouSimulacao: true,
-      estadoSugerido: "SIMULACAO_AUTORIZADA",
-    };
-  }
-
-  return {
-    intencao: "resposta_livre",
-    identidadeConfirmada: false,
-    autorizouSimulacao: false,
-    estadoSugerido: "RESPONDEU",
-  };
+export function interpretarRespostaPosAbordagem(texto, mensagemAnterior = "", opcoes = {}) {
+  return interpretarIntencaoContextual({
+    texto,
+    ultimaPergunta: mensagemAnterior,
+    ...opcoes,
+  });
 }

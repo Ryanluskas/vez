@@ -373,6 +373,7 @@ describe("MISSÃO 02.3 — Confiabilidade Persistente, Reconciliação e Homolog
             user_id: uid,
             telefone: "5511988880001",
             id_chat: "5511988880001@c.us",
+            id_conexao: "default",
             nome: "Roberto Carlos",
             etapa: "conversando",
             estagio: "rascunho_pronto",
@@ -502,6 +503,7 @@ describe("MISSÃO 02.3 — Confiabilidade Persistente, Reconciliação e Homolog
           user_id: "tenant_1",
           telefone: "5511977770002",
           id_chat: "5511977770002@c.us",
+          id_conexao: "default",
           nome: "Cliente Reboot",
           etapa: "conversando",
           estagio: "ia_conversando",
@@ -621,6 +623,7 @@ describe("MISSÃO 02.3 — Confiabilidade Persistente, Reconciliação e Homolog
           user_id: "tenant_1",
           telefone: "5511966660003",
           id_chat: "5511966660003@c.us",
+          id_conexao: "default",
           nome: "Maria Crash",
           etapa: "conversando",
           estagio: "rascunho_pronto",
@@ -734,6 +737,7 @@ describe("MISSÃO 02.3 — Confiabilidade Persistente, Reconciliação e Homolog
           user_id: "tenant_1",
           telefone: "5511955550004",
           id_chat: "5511955550004@c.us",
+          id_conexao: "default",
           nome: "Disputa Concorrente",
           etapa: "conversando",
           estagio: "rascunho_pronto",
@@ -896,6 +900,7 @@ describe("MISSÃO 02.3 — Confiabilidade Persistente, Reconciliação e Homolog
           user_id: "tenant_1",
           telefone: "5511933330006",
           id_chat: "5511933330006@c.us",
+          id_conexao: "default",
           nome: "Cliente Queda DB",
           etapa: "conversando",
           estagio: "rascunho_pronto",
@@ -1253,6 +1258,7 @@ describe("MISSÃO 02.3 — Confiabilidade Persistente, Reconciliação e Homolog
             user_id: "tenant_1",
             telefone: "5511988880010",
             id_chat: "5511988880010@c.us",
+            id_conexao: "default",
             nome: "Cliente Rollback Gateway",
             etapa: "conversando",
             estagio: "ia_conversando",
@@ -1384,12 +1390,33 @@ describe("MISSÃO 02.3 — Confiabilidade Persistente, Reconciliação e Homolog
       )
       .toLowerCase();
 
-    // 1. Verifica tabela operacoes_envio e todos os 7 estados obrigatórios
+    // 1. Verifica tabela operacoes_envio, os 7 estados da Migration 28 e a extensão da Migration 32
     assert.ok(sqlUp.includes("create table if not exists public.operacoes_envio"));
-    for (const estado of Object.values(ESTADOS_ENVIO)) {
+    const estadosM28 = [
+      "pendente",
+      "reservado",
+      "enviando",
+      "confirmado",
+      "resultado_incerto",
+      "falhou_definitivamente",
+      "reconciliado",
+    ];
+    for (const estado of estadosM28) {
       assert.ok(
         sqlUp.includes(`'${estado}'`),
         `Migration 28 deve conter o estado '${estado}' nas constraints CHECK`
+      );
+    }
+    const sql32 = fs
+      .readFileSync(
+        path.join(RAIZ_PROJETO, "banco/32_consolidacao_p0_idempotencia_autoria_audio.sql"),
+        "utf8"
+      )
+      .toLowerCase();
+    for (const estado of Object.values(ESTADOS_ENVIO)) {
+      assert.ok(
+        sql32.includes(`'${estado}'`),
+        `Migration 32 deve conter o estado consolidado '${estado}' nas constraints CHECK`
       );
     }
 

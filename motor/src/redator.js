@@ -2,7 +2,17 @@ import { escrever } from "./ia.js";
 import { checarGatilhos } from "./gatilhos.js";
 import { mascarar, conferir, sobrouMarcador, numerosDeRisco } from "./numeros.js";
 import { semRotulosDeRequisito } from "./requisitos.js";
-import { oQueSumiuDaResposta, afirmouSerTudoSemBase } from "./agente/validar.js";
+import {
+  oQueSumiuDaResposta,
+  afirmouSerTudoSemBase,
+  classificarConteudoFinanceiroSaida,
+  detectarAfirmacaoOuGarantiaSemSimulacao,
+  ehRespostaTruncada,
+} from "./agente/validar.js";
+import {
+  obterManualInstitucionalCompacto,
+  validarProdutoEAfirmacaoInstitucional,
+} from "./comercial/base_conhecimento.js";
 import {
   DIRETRIZES_DE_PERSUASAO,
   PERSONALIDADE_COMERCIAL_VEZ,
@@ -36,7 +46,8 @@ const COMO_ELE_ESCREVE = `ESTILO DE ESCRITA (CONSULTIVO E HUMANO NO WHATSAPP):
 - Nunca use travessão (—), ponto e vírgula (;) nem aberturas robóticas como "Excelente pergunta", "Compreendo perfeitamente", "Sua cautela está certíssima" ou "O contato é sobre revisão". Fale como uma pessoa normal de Goiás no WhatsApp.
 - Se o cliente for informal, seja informal e cordial; se for formal, mantenha respeito calmo e seguro.
 - Nunca abra a mensagem confirmando que recebeu: já está respondendo.
-- Proibido usar: "Como assistente de inteligência artificial", "Minha função como assistente virtual", "Estarei encaminhando sua solicitação ao responsável", "Sou o Vez", "Aqui é o Vez", "Meu nome é Vez", "Como posso te ajudar hoje?", "Como posso ajudar?", "Sinta-se à vontade", "Estarei aguardando", "Prezado", "Prezado senhor", "Sua solicitação foi recebida", "Estou à disposição para eventuais dúvidas", "Oportunidade imperdível", "Última chance", "Garanta já", "Para que eu possa auxiliá-lo".
+- Proibido usar: "Como assistente de inteligência artificial", "Minha função como assistente virtual", "Estarei encaminhando sua solicitação ao responsável", "Sou o Vez", "Aqui é o Vez", "Meu nome é Vez", "Nosso roteiro", "De acordo com nosso roteiro", "Conforme minha programação", "Meu sistema determinou", "Conforme meu fluxo", "Segundo meus dados internos", "Estou executando uma etapa", "Não possuo essa capacidade como IA", "Opa Cliente", "Excelente pergunta", "Entendo perfeitamente sua preocupação", "Estou aqui para ajudá-lo no que precisar", "Como posso te ajudar hoje?", "Como posso ajudar?", "Sinta-se à vontade", "Estarei aguardando", "Prezado", "Prezado senhor", "Sua solicitação foi recebida", "Estou à disposição para eventuais dúvidas", "Oportunidade imperdível", "Última chance", "Garanta já", "Para que eu possa auxiliá-lo".
+- Nunca explore vulnerabilidade emocional ou dificuldade financeira para pressionar o cliente.
 - A conversa JÁ COMEÇOU. Não se apresente de novo, não repita que viu o contrato dele e não mencione o funcionamento interno do sistema.
 - Pergunte no máximo UMA coisa por mensagem. Interrogatório afasta.
 - Se o cliente já disse algo, use — não confirme que ele disse.
@@ -77,10 +88,11 @@ function montarExemplos(exemplos) {
 }
 
 function montarManual(manual) {
-  if (!manual?.trim()) return "";
+  const base = obterManualInstitucionalCompacto();
+  const extra = manual?.trim() ? `\n\n${manual.trim()}` : "";
   return (
     `\nO QUE VOCÊ SABE SOBRE A SUA OPERAÇÃO — use como verdade, ` +
-    `e não afirme nada que não esteja aqui:\n\n${manual.trim()}\n`
+    `e não afirme nada que não esteja aqui:\n\n${base}${extra}\n`
   );
 }
 
@@ -89,13 +101,48 @@ function seguro(texto, { permitirNumeros = false, manual = "" } = {}) {
 
   if (/n[aã]o[\s_]*sei/i.test(texto)) return false;
   if (texto.trim().length < 12) return false;
+  if (ehRespostaTruncada(texto)) {
+    log.alerta(`Rascunho descartado (resposta_truncada).\n   texto: ${texto.replace(/\n/g, " ").slice(0, 160)}`);
+    return false;
+  }
   if (detectarFraseProibida(texto)) return false;
   if (sobrouMarcador(texto)) return false;
+
+  const fontesPermitidas = manual ? [manual] : [];
+  const checkInstitucional = validarProdutoEAfirmacaoInstitucional(texto, {
+    fontesPermitidas,
+  });
+  if (!checkInstitucional.ok) {
+    log.alerta(
+      `Rascunho descartado (${checkInstitucional.codigo}): ${checkInstitucional.motivo}.\n   texto: ${texto.replace(/\n/g, " ").slice(0, 160)}`
+    );
+    return false;
+  }
+
+  if (!permitirNumeros) {
+    const checkGarantia = detectarAfirmacaoOuGarantiaSemSimulacao(texto, { fontesPermitidas });
+    if (!checkGarantia.ok) {
+      log.alerta(
+        `Rascunho descartado (${checkGarantia.codigo}): ${checkGarantia.motivo}.\n   texto: ${texto.replace(/\n/g, " ").slice(0, 160)}`
+      );
+      return false;
+    }
+  }
 
   if (permitirNumeros) return true;
 
   const { travou, motivo } = checarGatilhos(texto);
   if (!travou) return true;
+
+  const classificacao = classificarConteudoFinanceiroSaida(texto, {
+    fontesPermitidas,
+  });
+  if (
+    classificacao?.tipo === "explicacao_conceitual" &&
+    numerosDeRisco(semRotulosDeRequisito(texto)).length === 0
+  ) {
+    return true;
+  }
 
   if (!checarGatilhos(semRotulosDeRequisito(texto)).travou) {
     if (numerosDeRisco(semRotulosDeRequisito(texto)).length === 0) return true;
@@ -175,12 +222,20 @@ export async function escreverResposta({
   perguntasAbertas = [],
   historicoRespostasBot = [],
   decisaoComercial = null,
+  conhecimentoDirecionado = "",
+  experienciasAnonimizadas = "",
 }) {
   const blocoTom = tomCliente && tomCliente !== "neutro" ? `\nTOM DO CLIENTE: ${tomCliente}. Adapte o ritmo e o nível de detalhe (espelhamento de sintaxe).\n` : "";
   const blocoDecisao = decisaoComercial
     ? `\nCÉREBRO COMERCIAL ATIVO:\n` +
       `- Temperatura: ${decisaoComercial.temperatura || "MORNO"} | Estado: ${decisaoComercial.estadoOperacional || "qualificacao"} | Canal sugerido: ${decisaoComercial.canalSugerido || "texto"}\n` +
       `- Próxima Melhor Ação (NBA): ${decisaoComercial.nba || "esclarecer dúvida"}\n` +
+      (decisaoComercial.estrategiaSalesIntelligence
+        ? `- Estratégia Sales Intelligence (P${decisaoComercial.prioridadeSalesIntelligence ?? "-"}): ${decisaoComercial.estrategiaSalesIntelligence} — ${decisaoComercial.justificativaSalesIntelligence || ""}\n`
+        : "") +
+      (decisaoComercial.permiteMencaoSeguranca === false
+        ? `- REGRA DE ABERTURA: NÃO mencione Pix, senha nem biometria espontaneamente porque o cliente não perguntou sobre golpe/segurança.\n`
+        : "") +
       (decisaoComercial.protocoloObjecao === "validar_normalizar_isolar"
         ? `- Use Protocolo de Isolamento: Validar -> Normalizar -> Isolar/Resolver com canais oficiais do Santander (sem pressão e sem ameaçar fechamento).\n`
         : "") +
@@ -188,8 +243,14 @@ export async function escreverResposta({
         ? `- Sinais de compra detectados: ${decisaoComercial.sinaisCompra.join(", ")}. Facilite o próximo passo!\n`
         : "")
     : "";
+  const blocoConhecimento = conhecimentoDirecionado?.trim()
+    ? `\nCONHECIMENTO DIRECIONADO DESTE TURNO:\n${conhecimentoDirecionado.trim()}\n`
+    : "";
+  const blocoExperiencias = experienciasAnonimizadas?.trim()
+    ? `\nAPRENDIZADOS ANONIMIZADOS RELEVANTES:\n${experienciasAnonimizadas.trim()}\n`
+    : "";
   const blocoDuvidas = perguntasAbertas?.length
-    ? `\nPERGUNTAS DO CLIENTE AINDA ABERTAS (responda primeiro antes de puxar próximo passo): ${perguntasAbertas.join(" | ")}\n`
+    ? `\nPERGUNTAS DO CLIENTE AINDA ABERTAS (responda primeiro antes de puxar próximo passo): ${[...new Set(perguntasAbertas)].join(" | ")}\n`
     : "";
   const blocoEvitar = historicoRespostasBot?.length
     ? `\nNÃO REPITA frases ou aberturas já enviadas nesta conversa:\n${historicoRespostasBot.slice(-4).map((t) => `- "${String(t).slice(0, 140)}"`).join("\n")}\n`
@@ -198,6 +259,8 @@ export async function escreverResposta({
   const sistema =
     `Você é o próprio consultor de crédito consignado respondendo seu cliente no WhatsApp (estilo do Ryan, CapitalCred). Escreva na primeira pessoa, como ele escreveria.\n` +
     montarManual(manual) +
+    blocoConhecimento +
+    blocoExperiencias +
     (consultas ? `\nSOBRE ESTA PERGUNTA, especificamente:\n${consultas.trim()}\n` : "") +
     (memoria ? `\n${memoria}\nNunca pergunte de novo algo que já está aí.\n` : "") +
     blocoTom +

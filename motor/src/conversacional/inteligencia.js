@@ -337,3 +337,56 @@ export function analisarEstadoConversacional({
     respostaBotRepetitiva: (candidata) => ehRespostaRepetitiva(candidata, respostasBotAnteriores),
   };
 }
+
+/**
+ * Consolida mensagens consecutivas do cliente (ex.: "Mas desconta mais?" /
+ * "Continua a mesma parcela?" / "Não entendi") em UMA única resposta clara,
+ * contextual e sem enviar múltiplas mensagens independentes.
+ */
+export function sintetizarRespostaRajada({ mensagens = [], nomeCliente = "" } = {}) {
+  const agrupado = agruparMensagensConsecutivas(mensagens);
+  if (agrupado.quantidade === 0) return null;
+
+  const corrigido = corrigirErrosDigitacao(agrupado.textoAgrupado);
+  const intencoes = identificarMultiplasIntencoes(agrupado.textoAgrupado, { corrigido });
+  const textoNorm = normalizar(corrigido);
+  const partes = [];
+
+  if (/\b(?:desconta mais|outro desconto|mais um desconto|desconta duas vezes|aumenta o desconto)\b/.test(textoNorm) || intencoes.includes("desconto_adicional")) {
+    partes.push("não é um novo desconto somando outra parcela por cima do que você já paga");
+  }
+  if (/\b(?:mesma parcela|continua a mesma parcela|parcela (?:pode |vai )?(?:diminuir|baixar|mudar)|valor da parcela)\b/.test(textoNorm) || intencoes.includes("parcela_diminui")) {
+    partes.push("na revisão a gente confere se dá pra manter ou até melhorar a parcela, mas só dá pra confirmar valor e prazo depois da simulação");
+  }
+  if (/\b(?:nao entendi|explica melhor|como assim|que significa)\b/.test(textoNorm)) {
+    partes.push("resumindo bem simples: comparamos o contrato atual com as opções do banco pra ver se vale a pena antes de você decidir qualquer coisa");
+  }
+  if (intencoes.includes("suspeita_golpe") || intencoes.includes("boleto_antecipado")) {
+    partes.push("não pedimos senha nem pagamento adiantado pra simular");
+  }
+  if (intencoes.includes("custo_cet_ps")) {
+    partes.push("antes de qualquer decisão você recebe todas as condições por escrito, incluindo prazo, parcela e remuneração do serviço");
+  }
+  if (intencoes.includes("prazo_liberacao")) {
+    partes.push("o prazo só é confirmado depois da análise e da formalização no banco");
+  }
+  if (intencoes.includes("pergunta_valor")) {
+    partes.push("valores exatos só podem ser informados depois que a simulação retornar do banco");
+  }
+
+  if (partes.length === 0) return null;
+
+  const primeiro = partes[0].charAt(0).toUpperCase() + partes[0].slice(1);
+  const corpo = partes.length === 1
+    ? `${primeiro}.`
+    : `${primeiro}; ${partes.slice(1).join("; e ")}.`;
+  const saud = nomeCliente && !/cliente|teste/i.test(nomeCliente) ? `${String(nomeCliente).split(" ")[0]}, ` : "";
+  const texto = `${saud}respondendo tudo junto: ${corpo.charAt(0).toLowerCase() + corpo.slice(1)} Ficou mais claro assim?`.replace(/^./, (c) => c.toUpperCase());
+
+  return {
+    texto,
+    intencoesAtendidas: intencoes,
+    quantidadeMensagensAgrupadas: agrupado.quantidade,
+    respostaUnica: true,
+  };
+}

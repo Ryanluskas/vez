@@ -121,7 +121,7 @@ export function pedirOQueFalta(pedido, nomeCliente) {
 
 const VOU_VERIFICAR = [
   "Deixa eu conferir essa informação pra você e já te retorno.",
-  "Vou verificar certinho aqui e já te falo.",
+  "Vou conferir certinho aqui e já te falo.",
   "Ainda tô confirmando isso aqui, vou te mantendo informado.",
 ];
 
@@ -458,8 +458,8 @@ export function respostaObjecao(
       return umaDelas(
         [
           `Te entendo total${nomeSemEco}. Aqui na Capital Cred não cobramos nada antes nem pedimos senha, e qualquer assinatura é direto no link do banco. Quer que eu veja a simulação sem compromisso?`,
-          `Faz todo sentido desconfiar${nomeSemEco}. A gente nunca pede Pix adiantado nem senha, e você confere tudo no app oficial do banco. Posso checar as condições pra você com calma?`,
-          `Super entendo o receio${nomeSemEco}, tá cheio de ligação estranha mesmo. Sem cobrança antes e sem pedir senha: tudo passa pelo canal oficial do banco. Quer ver a simulação?`,
+          `Faz todo sentido desconfiar${nomeSemEco}. Aqui na Capital Cred a gente nunca pede Pix adiantado nem senha, e você confere tudo no app oficial do banco. Posso checar as condições pra você com calma?`,
+          `Super entendo o receio${nomeSemEco}, tá cheio de ligação estranha mesmo. Aqui na Capital Cred é sem cobrança antes e sem pedir senha: tudo passa pelo canal oficial do banco. Quer ver a simulação?`,
         ],
         s,
         historicoBot

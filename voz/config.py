@@ -125,7 +125,7 @@ CATALOGO_MODELOS: list[dict[str, Any]] = [
         "precisa_referencia": False,
         "parametros_suportados": ["velocidade", "expressividade"],
         "classificacao_padrao": "voz_oficial_aprovada",
-        "nota_licenca": "Voz oficial aprovada (voice_jfk4m819bdln). Free Tier só para testes com dados fictícios; usar Paid Tier em produção comercial.",
+        "nota_licenca": "Voz oficial configurada (voice_5e26whak38o9). Free Tier só para testes com dados fictícios; usar Paid Tier em produção comercial.",
     },
     {
         "id": "supertonic",

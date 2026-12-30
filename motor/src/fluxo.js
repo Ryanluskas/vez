@@ -49,8 +49,17 @@ import {
 import { gerarCodigoOperacao } from "./dossie/identificador.js";
 import { verificarBloqueioPiloto } from "./piloto.js";
 import { buscarContextoCampanha } from "./integracoes/botzapzap.js";
+import { criarPortaoBotMaster } from "./integracoes/portao_bot_master.js";
 import { validarLimiteTemporalMensagem } from "./marco_ativacao.js";
+import { obterConhecimentoPorTopicos } from "./comercial/base_conhecimento.js";
+import { criarBibliotecaExperiencias } from "./sales_intelligence/memoria_experiencias.js";
+import { classificarAberturaComercial, extrairPerguntasPendentes } from "./sales_intelligence/compreensao_semantica.js";
+import { analisarObjecaoSemantica } from "./sales_intelligence/especialista_objecoes.js";
+import { detectarSinalFechamento } from "./sales_intelligence/motor_fechamento.js";
+import { planejarMelhorEstrategia } from "./sales_intelligence/planejador_estrategias.js";
 import { log } from "./log.js";
+
+const _bibliotecaExperienciasViva = criarBibliotecaExperiencias({ seedSintetica: true });
 
 /* Quantas mensagens vao no contexto que a IA le e que aparece no painel. */
 const TAMANHO_DO_CONTEXTO = Number(process.env.VEZ_TAMANHO_DO_CONTEXTO) || 6;
@@ -59,9 +68,10 @@ const TAMANHO_DO_CONTEXTO = Number(process.env.VEZ_TAMANHO_DO_CONTEXTO) || 6;
    pequeno perde o fio e comeca a copiar o exemplo em vez de imitar o tom. */
 const EXEMPLOS_NO_PROMPT = 3;
 
-export function criarFluxo(supabase, userId, { observador = observadorMudo(), autorizarAtendimento = null, redacaoPermitida = null } = {}) {
+export function criarFluxo(supabase, userId, { observador = observadorMudo(), autorizarAtendimento = null, redacaoPermitida = null, portaoBotMaster = null } = {}) {
   const originalDe = (idConversa, texto) => redacaoPermitida?.originalDe(idConversa, texto) ?? texto;
   const memoria = criarMemoria(supabase, userId);
+  const portao = portaoBotMaster || criarPortaoBotMaster({ supabase, userId });
 
   /* A planilha que o consultor subiu — a única fonte de valor que existe. */
   const lista = criarLista(supabase, userId);
@@ -1838,6 +1848,24 @@ export function criarFluxo(supabase, userId, { observador = observadorMudo(), au
         }
       }
 
+      // Portão Bot Master / Listas (P0-6): ativo independentemente de VEZ_ALLANA_ATIVA
+      const avaliacaoMaster = await portao.avaliarEntradaCliente({
+        telefone: conversa.telefone,
+        idChat: conversa.id_chat || "",
+        conversa,
+      });
+      if (!avaliacaoMaster.autorizado) {
+        log.info(`[Portão Bot Master] ${conversa.telefone} bloqueado (${avaliacaoMaster.motivo}); sem resposta automática.`);
+        return;
+      }
+      if (avaliacaoMaster.abordagemAtual?.id_lista) {
+        await portao.registrarHandoffVez({
+          telefone: conversa.telefone,
+          idConversa: conversa.id,
+          idLista: avaliacaoMaster.abordagemAtual.id_lista,
+        }).catch(() => {});
+      }
+
       if (autorizarAtendimento && !(await autorizarAtendimento(conversa.id))) return;
 
       // Transição automática para primeiro_atendimento se estiver no início
@@ -2078,8 +2106,48 @@ export function criarFluxo(supabase, userId, { observador = observadorMudo(), au
           lembrado = await memoria.ler(conversa.id);
         }
 
-        if (contextoCurto.tipo === "aceite_contextual" && !travada && !contextoCurto.emProposta) {
-          // O cliente confirmou a abordagem inicial ("Sim", "Pode mandar", "Quero", "Claro")
+        if (contextoCurto.tipo === "identidade_confirmada" && !travada) {
+          const pNome = primeiroNome(lembrado?.nome ?? nomeCliente);
+          await abrirRascunho({
+            idConversa: conversa.id,
+            texto: pNome
+              ? `Obrigado por confirmar, ${pNome}! Aqui é o atendimento automatizado do Ryan, da Capital Cred. Posso te explicar rapidinho o motivo do contato?`
+              : `Obrigado por confirmar! Aqui é o atendimento automatizado do Ryan, da Capital Cred. Posso te explicar rapidinho o motivo do contato?`,
+            categoria: "saudacao",
+            origem: "bot",
+          });
+          return;
+        }
+
+        if (contextoCurto.tipo === "explicacao_permitida" && !travada) {
+          await abrirRascunho({
+            idConversa: conversa.id,
+            texto:
+              "Vou te explicar! A gente verifica as condições atuais do contrato e compara com as opções disponíveis. Dependendo da análise, pode existir redução da taxa ou algum valor pra receber. Quer que eu solicite uma simulação pra você analisar?",
+            categoria: "explicacao",
+            origem: "bot",
+          });
+          return;
+        }
+
+        if (contextoCurto.tipo === "confirmar_finalidade_antes_de_simular" && !travada) {
+          await abrirRascunho({
+            idConversa: conversa.id,
+            texto:
+              "Só confirmando antes de solicitar qualquer simulação: você prefere que eu te explique como funciona primeiro ou já autoriza solicitar a simulação?",
+            categoria: "explicacao",
+            origem: "bot",
+          });
+          return;
+        }
+
+        if (
+          (contextoCurto.tipo === "autorizacao_simulacao" ||
+            (contextoCurto.tipo === "aceite_contextual" && contextoCurto.autorizouSimulacao)) &&
+          !travada &&
+          !contextoCurto.emProposta
+        ) {
+          // O cliente autorizou EXPLICITAMENTE a simulação ("Sim" após pergunta AUTORIZAR_SIMULACAO)
           const daLista = await ciclo.usar("consultar_simulacao", { id_conversa: conversa.id });
           if (daLista?.ok && daLista.dados?.disponivel) {
             const respondeu = await responderComALista({
@@ -2111,8 +2179,8 @@ export function criarFluxo(supabase, userId, { observador = observadorMudo(), au
             conversa,
             nomeCliente,
             lembrado,
-            pergunta: `Cliente aceitou a simulação ("${texto}"). Quanto libera para ${nomeCliente ?? "o cliente"} no Santander?`,
-            motivo: "cliente aceitou proposta de simulação",
+            pergunta: `Cliente autorizou a simulação ("${texto}"). Quanto libera para ${nomeCliente ?? "o cliente"} no Santander?`,
+            motivo: "cliente autorizou proposta de simulação",
             categoria: "valor",
             avisar: false,
           });
@@ -3245,6 +3313,56 @@ export function criarFluxo(supabase, userId, { observador = observadorMudo(), au
       const exemplos = await exemplosDaCategoria(categoria);
       const manual = await manualDaOperacao();
 
+      // Unificação Missão 04.3: atendimento vivo usa o MESMO cérebro,
+      // conhecimento direcionado, experiências anonimizadas e hierarquia de
+      // prioridade do laboratório (Sales Intelligence).
+      const aberturaSi = classificarAberturaComercial(texto, {
+        jaSeApresentou: historicoBot.length > 0,
+        identidadeConfirmada: Boolean(lembrado?.identidade_confirmada || conversa?.identidade_confirmada),
+      });
+      const perguntasSi = extrairPerguntasPendentes(texto, []);
+      const objecaoSi = analisarObjecaoSemantica(texto);
+      const sinalSi = detectarSinalFechamento({
+        texto,
+        memoria: lembrado,
+        ultimaPergunta: historicoBot[historicoBot.length - 1] || "",
+        propostaApresentada: Boolean(lembrado?.simulacao?.status === "validada"),
+      });
+      const experienciasSi = _bibliotecaExperienciasViva.buscarRelevantes({
+        consulta: texto,
+        etapa: decisaoComercial?.estadoOperacional || null,
+        objecao: objecaoSi?.categoria || null,
+        limite: 2,
+      });
+      const planoSi = planejarMelhorEstrategia({
+        estadoCerebro: {
+          idConversa: conversa.id,
+          jaSeApresentou: historicoBot.length > 0,
+          identidadeConfirmada: Boolean(lembrado?.identidade_confirmada || conversa?.identidade_confirmada),
+          autorizacoesExistentes: lembrado?.autorizou_simulacao ? ["simulacao"] : [],
+          etapaNegociacao: decisaoComercial?.estadoOperacional || "abordagem",
+        },
+        mensagem: texto,
+        memoria: lembrado,
+        conversa,
+        objecao: objecaoSi,
+        sinalFechamento: sinalSi,
+        experiencias: experienciasSi,
+        simulacaoValida: Boolean(lembrado?.simulacao?.status === "validada"),
+        optOutAtivo: Boolean(conversa?.opt_out || objecaoSi?.categoria === "opt_out"),
+        humanaAtiva: Boolean(conversa?.so_voce || objecaoSi?.exigeHumano),
+        aberturaInfo: aberturaSi,
+        perguntasInfo: perguntasSi,
+      });
+      const conhecimentoSi = obterConhecimentoPorTopicos(planoSi.topicosConhecimento || []);
+      const dicaExperienciasSi = experienciasSi
+        .map((e) => `- [${e.classificacao}] ${(e.aprendizados || []).join("; ")}`)
+        .join("\n");
+      const permiteSegurancaSi =
+        aberturaSi.tipo === "medo_golpe" ||
+        objecaoSi?.categoria === "medo_golpe" ||
+        perguntasSi.novasNoTurno.includes("medo_golpe");
+
       const comecouAEscrever = Date.now();
       const rascunho = await escreverResposta({
         mensagemCliente: texto,
@@ -3255,9 +3373,20 @@ export function criarFluxo(supabase, userId, { observador = observadorMudo(), au
         memoria: memoria.emTexto(lembrado),
         consultas: textoConsultas,
         tomCliente: analiseConversacional.tomCliente,
-        perguntasAbertas: analiseConversacional.perguntasAbertas,
+        perguntasAbertas: [
+          ...(analiseConversacional.perguntasAbertas || []),
+          ...(planoSi.perguntasResponder || []),
+        ],
         historicoRespostasBot: historicoBot,
-        decisaoComercial,
+        decisaoComercial: {
+          ...(decisaoComercial || {}),
+          estrategiaSalesIntelligence: planoSi.estrategia,
+          prioridadeSalesIntelligence: planoSi.prioridade,
+          justificativaSalesIntelligence: planoSi.justificativaResumida,
+          permiteMencaoSeguranca: permiteSegurancaSi,
+        },
+        conhecimentoDirecionado: conhecimentoSi,
+        experienciasAnonimizadas: dicaExperienciasSi,
       });
 
       /*

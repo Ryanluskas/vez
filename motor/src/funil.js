@@ -244,6 +244,24 @@ export function decidirFollowup(conversa, agora = new Date(), contextoExtra = {}
     : null;
   if (!ultimaDoCliente) return naoSeguir;
 
+  // Regra Bot Master / Listas: resposta antiga de campanha anterior NÃO autoriza
+  // follow-up da abordagem atual ainda sem resposta.
+  const abordagemAtual = contextoExtra.abordagemAtual ?? null;
+  const abordagemEnviadaMs = abordagemAtual?.enviada_em
+    ? new Date(abordagemAtual.enviada_em).getTime()
+    : conversa.abordagem_atual_em
+      ? new Date(conversa.abordagem_atual_em).getTime()
+      : 0;
+  if (abordagemEnviadaMs > 0) {
+    const respondeuAposAbordagem =
+      Boolean(
+        abordagemAtual?.respondeu &&
+          (!abordagemAtual.respondida_em ||
+            new Date(abordagemAtual.respondida_em).getTime() >= abordagemEnviadaMs)
+      ) || ultimaDoCliente >= abordagemEnviadaMs;
+    if (!respondeuAposAbordagem) return naoSeguir;
+  }
+
   const tentativa = conversa.followups_enviados ?? 0;
   const tabelaEspera = ESPERA[conversa.etapa] || ESPERA.conversando;
   const espera = tabelaEspera[tentativa];

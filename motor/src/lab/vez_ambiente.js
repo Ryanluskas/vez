@@ -1,5 +1,5 @@
 import { fork } from "node:child_process";
-import { mkdtemp, rmdir } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -167,7 +167,7 @@ export async function criarAmbienteVez({ cenario, modoAutonomo = true, configura
     return limpeza ??= (async () => {
       if (!fechado) filho.kill();
       await terminou;
-      await rmdir(diretorio);
+      await rm(diretorio, { recursive: true, force: true });
     })();
   }
 

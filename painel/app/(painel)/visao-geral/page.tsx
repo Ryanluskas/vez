@@ -41,6 +41,7 @@ export default async function PaginaVisaoGeral() {
     { count: quentes }, { count: mornas }, { count: frias },
     { count: pendencias }, { count: followups }, { count: recebidas }, { count: enviadas },
     motor, conexoes, configIA, { data: operacao },
+    { count: abordagensTotal }, { count: abordagensRespondidas }, { count: vendasConfirmadas },
   ] = await Promise.all([
     contarConversas(),
     contarConversas().eq("estagio", "aguardando_bot"),
@@ -56,7 +57,14 @@ export default async function PaginaVisaoGeral() {
     conexoesDoUsuario(),
     obterConfigIA(),
     supabase.rpc("allana_indicadores"),
+    supabase.from("bot_master_abordagens").select("id", { count: "exact", head: true }),
+    supabase.from("bot_master_abordagens").select("id", { count: "exact", head: true }).in("status", ["cliente_respondeu", "atendimento_iniciado"]),
+    supabase.from("allana_solicitacoes").select("request_id", { count: "exact", head: true }).eq("status", "finalizado"),
   ]);
+
+  const metaVendasJaneiro = 10;
+  const vendasFechadas = vendasConfirmadas ?? 0;
+  const pctMetaJaneiro = Math.min(100, Math.round((vendasFechadas / metaVendasJaneiro) * 100));
 
   const qualificados = quentes !== null && mornas !== null ? quentes + mornas : null;
   const filaComPendencias = pendencias !== null && pendencias > 0;
@@ -98,16 +106,32 @@ export default async function PaginaVisaoGeral() {
       </section>
 
       {operacao && <section className="vez-surface vez-overview-panel">
-        <header className="vez-surface-head"><div><h2>Simulações e CRM</h2><p>Registros da fila operacional.</p></div>
-          <LinkDiscreto href="/simulacoes">Ver simulações</LinkDiscreto></header>
-        <div className="vez-kpis">
-          <Indicador href="/simulacoes" icone={ClipboardList} titulo="Solicitadas" valor={operacao.solicitadas} detalhe="Pedidos vinculados ao grupo" />
-          <Indicador href="/simulacoes" icone={Inbox} titulo="Recebidas" valor={operacao.recebidas} detalhe={`${operacao.revisoes} em revisão`} />
-          <Indicador href="/simulacoes" icone={MessageSquare} titulo="Apresentadas" valor={operacao.apresentadas} detalhe={`${operacao.confirmadas} confirmadas`} />
-          <Indicador href="/documentacao" icone={Activity} titulo="Documentação pendente" valor={operacao.documentosPendentes} detalhe="Operações com etapa documental aberta" />
-          <Indicador href="/clientes-para-crm" icone={Users} titulo="Prontas para CRM" valor={operacao.prontasCrm} detalhe="Dossiês conferidos" />
+        <header className="vez-surface-head">
+          <div>
+            <h2>Funil comercial e meta de janeiro (10 vendas confirmadas)</h2>
+            <p>Separa rigorosamente intenção de compra de venda efetivamente concluída.</p>
+          </div>
+          <LinkDiscreto href="/simulacoes">Ver simulações</LinkDiscreto>
+        </header>
+        <div className="px-4 pt-3 pb-1">
+          <div className="flex items-center justify-between text-xs mb-1.5">
+            <span>Progresso da meta de janeiro</span>
+            <strong>{vendasFechadas} / {metaVendasJaneiro} vendas confirmadas ({pctMetaJaneiro}%)</strong>
+          </div>
+          <div className="h-2.5 w-full rounded-full overflow-hidden" style={{ background: "rgba(128,128,128,0.18)" }}>
+            <div className="h-full rounded-full" style={{ width: `${pctMetaJaneiro}%`, background: "var(--jade, #10b981)" }} />
+          </div>
         </div>
-        <p className="px-4 py-2 text-sm">PS potencial {dinheiroCentavos(operacao.psPotencial)} · PS confirmada {dinheiroCentavos(operacao.psConfirmada)} · Comissão confirmada {dinheiroCentavos(operacao.comissaoConfirmada) ?? "Pendente"}</p>
+        <div className="vez-kpis">
+          <Indicador href="/listas" icone={Users} titulo="Abordagens registradas" valor={abordagensTotal} detalhe={`${abordagensRespondidas ?? 0} responderam`} />
+          <Indicador href="/simulacoes" icone={ClipboardList} titulo="Simulações solicitadas" valor={operacao.solicitadas} detalhe="Pedidos vinculados ao grupo" />
+          <Indicador href="/simulacoes" icone={Inbox} titulo="Simulações recebidas" valor={operacao.recebidas} detalhe={`${operacao.revisoes} em revisão`} />
+          <Indicador href="/simulacoes" icone={MessageSquare} titulo="Propostas apresentadas" valor={operacao.apresentadas} detalhe={`${operacao.confirmadas} clientes interessados/confirmados`} />
+          <Indicador href="/documentacao" icone={Activity} titulo="Documentação pendente" valor={operacao.documentosPendentes} detalhe="Etapa documental aberta" />
+          <Indicador href="/clientes-para-crm" icone={Users} titulo="Prontos para CRM" valor={operacao.prontasCrm} detalhe="Dossiês conferidos" />
+          <Indicador href="/clientes-para-crm" icone={ClipboardList} titulo="Vendas confirmadas" valor={vendasConfirmadas} detalhe="Somente status finalizado" />
+        </div>
+        <p className="px-4 py-2 text-sm">PS potencial {dinheiroCentavos(operacao.psPotencial)} · PS realizada/confirmada {dinheiroCentavos(operacao.psConfirmada)} · Comissão confirmada {dinheiroCentavos(operacao.comissaoConfirmada) ?? "Pendente"}</p>
         {Array.isArray(operacao.porNumero) && operacao.porNumero.length > 0 && <details className="px-4 pb-4 text-sm">
           <summary>Simulações por número</summary><ul>{operacao.porNumero.map((n: { telefone: string; solicitadas: number; recebidas: number }) =>
             <li key={n.telefone}>{n.telefone} · {n.solicitadas} solicitadas · {n.recebidas} recebidas</li>)}</ul>

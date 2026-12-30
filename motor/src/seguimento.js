@@ -22,6 +22,7 @@ import {
   reconciliarOperacoesIncertas,
 } from "./persistencia_envios.js";
 import { log } from "./log.js";
+import { criarPortaoBotMaster } from "./integracoes/portao_bot_master.js";
 
 /*
   ============================================================================
@@ -49,7 +50,9 @@ export function criarSeguimento({
   userId,
   workerId = null,
   observador = observadorMudo(),
+  portaoBotMaster = null,
 }) {
+  const portao = portaoBotMaster || criarPortaoBotMaster({ supabase, userId });
   // Cache em memória complementar ao estado persistente no banco (`operacoes_envio` e `solicitacoes_followup.estado_envio`).
   const followupsResultadoIncerto = new Set();
 
@@ -97,8 +100,18 @@ export function criarSeguimento({
         continue;
       }
 
+      // Portão Bot Master / Listas (P0-6): nunca sugere follow-up para quem não respondeu à abordagem atual
+      const eleg = await portao.avaliarElegibilidadeProativa({
+        telefone: conversa.telefone,
+        conversa,
+      });
+      if (!eleg.permitido) {
+        continue;
+      }
+
       const decisao = decidirFollowup(conversa, agora, {
         ultimaRespostaCliente: conversa.ultima_mensagem,
+        abordagemAtual: eleg.abordagem ?? null,
       });
       if (!decisao.seguir) continue;
 
@@ -389,14 +402,14 @@ export function criarSeguimento({
       }
 
       const idConexaoAlvo = solicitacao.id_conexao || conversa.id_conexao;
-      const whatsapp =
-        maestro.clientePara(idConexaoAlvo) ?? maestro.qualquerCliente?.();
+      // Proibida troca automática de instância (P0-2): segue exclusivamente pelo chip de origem.
+      const whatsapp = idConexaoAlvo ? maestro.clientePara(idConexaoAlvo) : null;
 
       if (!whatsapp) {
         log.alerta(
-          `Nenhum WhatsApp conectado para disparar follow-up aprovado de ${
+          `[Follow-up] Instância original ${idConexaoAlvo ?? "ausente"} offline para ${
             conversa.nome ?? conversa.telefone
-          }`
+          }; mantido pendente aguardando reconexão.`
         );
         continue;
       }
@@ -572,27 +585,9 @@ export function criarSeguimento({
           idOrigem: solicitacao.id,
           workerId: reserva.workerId,
         };
-        let resEnvio = null;
-        try {
-          resEnvio = await whatsapp.sendMessage(destino, textoParaEnviar, { operacaoEnvio: opEnvioPreSocket });
-        } catch (primeiroErro) {
-          if (
-            !primeiroErro?.resultadoIncerto &&
-            (String(primeiroErro.message).includes("does not exist") ||
-              String(primeiroErro.message).includes("404")) &&
-            maestro.qualquerCliente
-          ) {
-            const fallbackWhatsapp = maestro.qualquerCliente();
-            if (fallbackWhatsapp && fallbackWhatsapp !== whatsapp) {
-              log.info(`[Follow-up] Instância falhou com 404. Tentando com conexão ativa...`);
-              resEnvio = await fallbackWhatsapp.sendMessage(destino, textoParaEnviar, { operacaoEnvio: opEnvioPreSocket });
-            } else {
-              throw primeiroErro;
-            }
-          } else {
-            throw primeiroErro;
-          }
-        }
+        const resEnvio = await whatsapp.sendMessage(destino, textoParaEnviar, {
+          operacaoEnvio: opEnvioPreSocket,
+        });
         const agoraIso = new Date().toISOString();
         const keyId = resEnvio?.keyId || resEnvio?.key?.id || resEnvio?.id || null;
 

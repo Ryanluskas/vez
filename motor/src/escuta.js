@@ -5,7 +5,15 @@ import { EVENTOS, observadorMudo } from "./observar.js";
 import * as respostas from "./respostas.js";
 import { telefoneAutorizadoNoPiloto, ehModoPilotoObrigatorio } from "./piloto.js";
 import { validarIntegridadeFinanceiraParaAudio } from "./voz/hibrido.js";
-import { decidirCanalEnvio, atualizarEstadoCanal, normalizarModoVoz } from "./voz/politica_canal.js";
+import { decidirCanalEnvio, normalizarModoVoz } from "./voz/politica_canal.js";
+import {
+  ehItemExplicitamenteAprovado,
+  ehItemRejeitado,
+  inferirFinalidadeComercial,
+  selecionarAudioOriginalAprovado,
+} from "./voz/biblioteca_originais.js";
+import { criarPersistenciaAudio } from "./voz/persistencia_audio.js";
+import { ORIGENS_MENSAGEM } from "./persistencia_envios.js";
 import {
   ESTADOS_ENVIO,
   LEASE_OPERACAO_ENVIO_MS,
@@ -50,10 +58,8 @@ export function criarEscuta({
   // Rascunhos cujo envio terminou em timeout (resultadoIncerto) ficam em quarentena
   // para impedir reenvio automático cego a cada 2s até reconciliação.
   const rascunhosResultadoIncerto = new Set();
-  // Impede enviar dois áudios idênticos seguidos na mesma conversa.
-  const ultimoAudioPorConversa = new Map();
-  // Controla ritmo texto-primeiro (nunca 2 áudios seguidos, respeita cooldown/limite).
-  const estadoCanalPorConversa = new Map();
+  // Persistência de áudio e estado de canal (sobrevive à reinicialização do motor - P0-5).
+  const persistenciaAudio = criarPersistenciaAudio();
 
   async function comTrava(id, tarefa) {
     if (naMao.has(id)) return;
@@ -275,17 +281,17 @@ export function criarEscuta({
     }
 
     /*
-      A resposta tem que sair pelo MESMO numero por onde o cliente escreveu.
-      Sair por outro faz o cliente receber mensagem de um desconhecido no
-      meio da conversa — e o consultor nem fica sabendo.
+      Proibida troca automática de instância (P0-2): toda conversa permanece
+      vinculada à sua instância original. Se offline, mantém o rascunho pendente
+      aguardando reconexão em vez de disparar por outro número.
     */
-    const whatsapp =
-      maestro.clientePara(conversa.id_conexao) ?? maestro.qualquerCliente();
+    const whatsapp = conversa.id_conexao ? maestro.clientePara(conversa.id_conexao) : null;
 
     if (!whatsapp) {
-      throw new Error(
-        `nenhum número conectado pra responder ${conversa.nome ?? conversa.telefone}; tento de novo depois`
+      log.alerta(
+        `[Escuta] Instância original ${conversa.id_conexao ?? "ausente"} offline; rascunho ${rascunho.id} mantido pendente aguardando reconexão.`
       );
+      return;
     }
 
     /*
@@ -309,6 +315,9 @@ export function criarEscuta({
       estadoOrigemAtual: rascunho.estado_envio,
       erroOrigemAtual: rascunho.erro_envio,
       enviadoEmOrigem: rascunho.enviado_em,
+      origemAutoria: rascunho.automatico ? ORIGENS_MENSAGEM.VEZ_AUTOMATICO : ORIGENS_MENSAGEM.VEZ_APROVADO,
+      idMensagemEntrada: rascunho.id_pendencia || rascunho.id_mensagem_entrada || null,
+      finalidadeComercial: rascunho.categoria || null,
     });
 
     if (!reserva.permitido) {
@@ -487,41 +496,99 @@ export function criarEscuta({
     async function tentarSintetizarAudioParaWhatsapp() {
       const textoLimpo = String(rascunho.texto_sugerido || "").trim();
       const modoVoz = normalizarModoVoz(process.env.VEZ_VOZ_MODO);
-      const estadoCanal = estadoCanalPorConversa.get(conversa.id) ?? null;
+      const estadoCanal = persistenciaAudio.lerEstadoCanal(conversa.id);
+      const idMensagemEntrada = rascunho.id_pendencia || rascunho.id_mensagem_entrada || null;
+      const conversaCtx = {
+        ...conversa,
+        opt_out: convPrePost?.opt_out ?? conversa.opt_out,
+        atender: convPrePost?.atender ?? conversa.atender,
+        so_voce: convPrePost?.so_voce ?? conversa.so_voce,
+        estagio: convPrePost?.estagio ?? conversa.estagio,
+        etapa: convPrePost?.etapa ?? conversa.etapa,
+      };
 
-      // No modo somente_originais, nunca sintetiza IA; só libera se houver gravação humana do Ryan na biblioteca
-      let originalHumano = null;
+      // Bloqueio persistente contra duplicidade de áudio (sobrevive a reinício - P0-5)
+      const checkDupAudio = persistenciaAudio.verificarDuplicidadeAudio({
+        idConversa: conversa.id,
+        idMensagemEntrada,
+        texto: textoLimpo,
+      });
+      if (checkDupAudio.bloqueado) {
+        log.info(`[Vez Voice] Envio bloqueado (${checkDupAudio.motivo}) → ${conversa.nome ?? conversa.telefone}`);
+        return { bloqueadoDuplicidade: true, motivo: checkDupAudio.motivo };
+      }
+
       const vozUrl = (process.env.VEZ_VOZ_URL || "http://127.0.0.1:8090").replace(/\/+$/, "");
-      if (modoVoz === "somente_originais" && process.env.VEZ_VOZ_ATIVA === "1") {
+      const vozAtiva = process.env.VEZ_VOZ_ATIVA === "1";
+      const finalidadeComercial = inferirFinalidadeComercial({
+        categoria: rascunho.categoria || "",
+        texto: textoLimpo,
+        etapa: conversaCtx.etapa || "",
+      });
+
+      // Consulta biblioteca tanto no modo `seletivo` quanto em `somente_originais`
+      let originalHumano = null;
+      let sinteticoAprovado = null;
+      let audioSinteticoRejeitado = false;
+      let servicoVozDisponivel = false;
+      const vozId = process.env.GEMINI_TTS_VOICE_ID || "voice_5e26whak38o9";
+      const textoNorm = textoLimpo.toLowerCase().replace(/\s+/g, " ");
+
+      if (vozAtiva && modoVoz !== "desligado") {
         try {
-          const rBib = await fetch(`${vozUrl}/biblioteca?categoria=original`, {
+          const rBib = await fetch(`${vozUrl}/biblioteca?categoria=todos`, {
             signal: AbortSignal.timeout(4_000),
           });
           if (rBib.ok) {
+            servicoVozDisponivel = true;
             const bib = await rBib.json();
             const itens = Array.isArray(bib?.itens) ? bib.itens : [];
-            const chaveNorm = textoLimpo.toLowerCase().replace(/\s+/g, " ");
-            originalHumano =
-              itens.find(
+
+            originalHumano = selecionarAudioOriginalAprovado(itens, {
+              textoAlvo: textoLimpo,
+              finalidadeAlvo: finalidadeComercial,
+              nomeCliente: conversa.nome || "",
+            });
+
+            if (!originalHumano) {
+              audioSinteticoRejeitado = itens.some(
                 (i) =>
-                  i.categoria === "original" &&
-                  i.status !== "rejeitado" &&
-                  String(i.texto || "").trim().toLowerCase().replace(/\s+/g, " ") === chaveNorm
-              ) || null;
+                  i.categoria !== "original" &&
+                  ehItemRejeitado(i) &&
+                  String(i.texto || "").trim().toLowerCase().replace(/\s+/g, " ") === textoNorm &&
+                  (!i.voz || i.voz === vozId)
+              );
+              sinteticoAprovado =
+                itens.find(
+                  (i) =>
+                    i.categoria !== "original" &&
+                    ehItemExplicitamenteAprovado(i) &&
+                    String(i.texto || "").trim().toLowerCase().replace(/\s+/g, " ") === textoNorm
+                ) || null;
+            }
           }
-        } catch {}
+        } catch {
+          servicoVozDisponivel = false;
+        }
       }
 
       const decisaoCanal = decidirCanalEnvio({
         rascunho,
-        conversa,
+        conversa: conversaCtx,
         estadoCanal,
         modoVoz,
+        vozAtiva,
         temOriginalConsultor: Boolean(originalHumano),
+        temOriginalAprovado: Boolean(originalHumano),
+        temSinteticoAprovado: Boolean(sinteticoAprovado),
+        audioSinteticoRejeitado,
+        exigirSinteticoAprovado: process.env.VEZ_EXIGIR_AUDIO_APROVADO !== "0",
+        servicoVozDisponivel,
+        finalidadeComercial,
       });
 
       if (decisaoCanal.canal !== "audio") {
-        if (process.env.VEZ_VOZ_ATIVA === "1") {
+        if (vozAtiva) {
           log.info(`[Vez Voice] Texto escolhido (${decisaoCanal.motivo}) → ${conversa.nome ?? conversa.telefone}`);
         }
         return null;
@@ -532,11 +599,7 @@ export function criarEscuta({
         return null;
       }
 
-      const chaveAudio = textoLimpo.toLowerCase().replace(/\s+/g, " ");
-      if (ultimoAudioPorConversa.get(conversa.id) === chaveAudio) {
-        log.info(`[Vez Voice] Texto escolhido (audio_identico_recente) → ${conversa.nome ?? conversa.telefone}`);
-        return null;
-      }
+      const chaveAudio = checkDupAudio.fingerprint;
 
       let simulacaoAtual = null;
       try {
@@ -554,59 +617,23 @@ export function criarEscuta({
         return null;
       }
 
-      // Usa gravação real do Ryan se disponível
-      if (originalHumano) {
-        try {
-          let audioBase64 = null;
-          if (originalHumano.caminho_ogg && fs.existsSync(originalHumano.caminho_ogg)) {
-            audioBase64 = fs.readFileSync(originalHumano.caminho_ogg).toString("base64");
-          } else if (originalHumano.url_ogg) {
-            const fullUrl = originalHumano.url_ogg.startsWith("http")
-              ? originalHumano.url_ogg
-              : `${vozUrl}${originalHumano.url_ogg.startsWith("/") ? "" : "/"}${originalHumano.url_ogg}`;
-            const rAudio = await fetch(fullUrl, { signal: AbortSignal.timeout(10_000) });
-            if (rAudio.ok) audioBase64 = Buffer.from(await rAudio.arrayBuffer()).toString("base64");
-          }
-          if (audioBase64) {
-            return {
-              audioBase64,
-              vozId: "original_ryan",
-              chaveAudio,
-              duracaoSeg: originalHumano.duracao_seg ?? null,
-              cacheHit: true,
-              formato: "ogg",
-            };
-          }
-        } catch {}
-        return null;
+      // Reserva síncrona + persistente ANTES de carregar/sintetizar (evita 2 gerações simultâneas)
+      const audioCandidatoId = originalHumano?.id || sinteticoAprovado?.id || vozId;
+      const reservaAud = persistenciaAudio.reservarAudio({
+        idConversa: conversa.id,
+        idMensagemEntrada,
+        audioId: audioCandidatoId,
+        texto: textoLimpo,
+        finalidadeComercial,
+      });
+      if (!reservaAud.reservado) {
+        log.info(`[Vez Voice] Envio bloqueado (${reservaAud.motivo}) → ${conversa.nome ?? conversa.telefone}`);
+        return { bloqueadoDuplicidade: true, motivo: reservaAud.motivo };
       }
 
-      const vozId = process.env.GEMINI_TTS_VOICE_ID || "voice_5e26whak38o9";
-      try {
-        const rGen = await fetch(`${vozUrl}/gerar`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            texto: textoLimpo,
-            motor: "gemini_tts",
-            voz: vozId,
-            converter_whatsapp: true,
-            usar_cache: true,
-            auto_otimizar: false,
-            categoria: "motor_atendimento",
-          }),
-          signal: AbortSignal.timeout(45_000),
-        });
-        if (!rGen.ok) {
-          log.alerta(`[Vez Voice] HTTP ${rGen.status} ao sintetizar; usando texto.`);
-          return null;
-        }
-        const gen = await rGen.json();
-        const item = gen?.item || gen;
+      async function carregarBase64DeItem(item, { prefereWav = false } = {}) {
         let audioBase64 = null;
         let formato = "ogg";
-        // Se EVOLUTION_AUDIO_SINGLE_PASS=wav, prefere WAV sem perda para a Evolution fazer encoding único
-        const prefereWav = process.env.EVOLUTION_AUDIO_SINGLE_PASS === "wav";
         if (prefereWav && item?.caminho_wav) {
           const absWav = path.isAbsolute(item.caminho_wav)
             ? item.caminho_wav
@@ -635,26 +662,191 @@ export function criarEscuta({
             formato = "ogg";
           }
         }
-        if (!audioBase64) {
+        // Fallback WAV somente se não houver OGG (ex.: gravação original antiga)
+        if (!audioBase64 && item?.caminho_wav) {
+          const absWav = path.isAbsolute(item.caminho_wav)
+            ? item.caminho_wav
+            : path.resolve(process.cwd(), "..", "voz", item.caminho_wav);
+          if (fs.existsSync(absWav)) {
+            audioBase64 = fs.readFileSync(absWav).toString("base64");
+            formato = "wav";
+          }
+        }
+        return audioBase64 ? { audioBase64, formato } : null;
+      }
+
+      const prefereWav = process.env.EVOLUTION_AUDIO_SINGLE_PASS === "wav";
+
+      // 1. Gravação real aprovada do Ryan (prioridade máxima em seletivo e somente_originais)
+      if (originalHumano) {
+        try {
+          const carregado = await carregarBase64DeItem(originalHumano, { prefereWav });
+          if (carregado) {
+            return {
+              ...carregado,
+              vozId: "original_ryan",
+              audioId: originalHumano.id,
+              chaveAudio,
+              idMensagemEntrada,
+              duracaoSeg: originalHumano.duracao_seg ?? null,
+              cacheHit: true,
+              finalidadeComercial,
+            };
+          }
+        } catch {}
+        persistenciaAudio.liberarReservaFalhaPreEnvio({
+          idConversa: conversa.id,
+          idMensagemEntrada,
+          texto: textoLimpo,
+          motivo: "falha_leitura_original_aprovado",
+        });
+        return null;
+      }
+
+      // 2. Áudio sintético explicitamente aprovado em biblioteca (zero custo de síntese)
+      if (sinteticoAprovado) {
+        try {
+          const carregado = await carregarBase64DeItem(sinteticoAprovado, { prefereWav });
+          if (carregado) {
+            return {
+              ...carregado,
+              vozId: sinteticoAprovado.voz || vozId,
+              audioId: sinteticoAprovado.id,
+              chaveAudio,
+              idMensagemEntrada,
+              duracaoSeg: sinteticoAprovado.duracao_seg ?? null,
+              cacheHit: true,
+              finalidadeComercial,
+            };
+          }
+        } catch {}
+      }
+
+      // 3. Síntese dinâmica (passa finalidadeComercial; falha pré-envio libera reserva e usa texto)
+      try {
+        const rGen = await fetch(`${vozUrl}/gerar`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            texto: textoLimpo,
+            motor: "gemini_tts",
+            voz: vozId,
+            converter_whatsapp: true,
+            usar_cache: true,
+            auto_otimizar: false,
+            categoria: "motor_atendimento",
+            finalidade_comercial: finalidadeComercial,
+          }),
+          signal: AbortSignal.timeout(45_000),
+        });
+        if (!rGen.ok) {
+          log.alerta(`[Vez Voice] HTTP ${rGen.status} ao sintetizar; usando texto.`);
+          persistenciaAudio.liberarReservaFalhaPreEnvio({
+            idConversa: conversa.id,
+            idMensagemEntrada,
+            texto: textoLimpo,
+            motivo: `http_${rGen.status}_sintese`,
+          });
+          return null;
+        }
+        const gen = await rGen.json();
+        const item = gen?.item || gen;
+        if (ehItemRejeitado(item)) {
+          log.alerta(`[Vez Voice] Áudio sintetizado marcado como rejeitado; usando texto.`);
+          persistenciaAudio.liberarReservaFalhaPreEnvio({
+            idConversa: conversa.id,
+            idMensagemEntrada,
+            texto: textoLimpo,
+            motivo: "sintetico_rejeitado",
+          });
+          return null;
+        }
+        const carregado = await carregarBase64DeItem(item, { prefereWav });
+        if (!carregado) {
           log.alerta(`[Vez Voice] Áudio não encontrado na resposta; usando texto.`);
+          persistenciaAudio.liberarReservaFalhaPreEnvio({
+            idConversa: conversa.id,
+            idMensagemEntrada,
+            texto: textoLimpo,
+            motivo: "arquivo_audio_ausente",
+          });
           return null;
         }
         return {
-          audioBase64,
+          ...carregado,
           vozId,
+          audioId: item?.id || null,
           chaveAudio,
+          idMensagemEntrada,
           duracaoSeg: item?.duracao_seg ?? null,
           cacheHit: Boolean(gen?.cache_hit),
-          formato,
+          finalidadeComercial,
         };
       } catch (err) {
         log.alerta(`[Vez Voice] Falha/timeout na síntese (${err.message}); enviando por texto.`);
+        persistenciaAudio.liberarReservaFalhaPreEnvio({
+          idConversa: conversa.id,
+          idMensagemEntrada,
+          texto: textoLimpo,
+          motivo: "falha_ou_timeout_sintese_pre_envio",
+        });
         return null;
       }
     }
 
     const audioPronto = await tentarSintetizarAudioParaWhatsapp();
-    let enviouComoAudio = Boolean(audioPronto);
+    if (audioPronto?.bloqueadoDuplicidade) {
+      log.alerta(`[Vez Voice] Rascunho ${rascunho.id} descartado para impedir reenvio duplicado de áudio/texto (${audioPronto.motivo}).`);
+      await registrarFalhaDefinitivaEnvio(supabase, {
+        chaveOperacao: reserva.chaveOperacao,
+        userId,
+        tipoOrigem: "rascunho",
+        idOrigem: rascunho.id,
+        motivo: audioPronto.motivo,
+      }).catch(() => {});
+      await supabase
+        .from("rascunhos")
+        .update({ status: "descartado", erro_envio: audioPronto.motivo })
+        .eq("id", rascunho.id);
+      return;
+    }
+
+    // Impede que texto duplique acidentalmente um áudio já em trânsito, enviado ou incerto
+    if (!audioPronto) {
+      const checkTxtDup = persistenciaAudio.verificarTextoDuplicandoAudio({
+        idConversa: conversa.id,
+        idMensagemEntrada: rascunho.id_pendencia || rascunho.id_mensagem_entrada || null,
+        texto: rascunho.texto_sugerido,
+      });
+      if (checkTxtDup.bloqueado) {
+        log.alerta(`[Vez Voice] Texto bloqueado para não duplicar áudio (${checkTxtDup.motivo}) → rascunho ${rascunho.id}.`);
+        await registrarFalhaDefinitivaEnvio(supabase, {
+          chaveOperacao: reserva.chaveOperacao,
+          userId,
+          tipoOrigem: "rascunho",
+          idOrigem: rascunho.id,
+          motivo: checkTxtDup.motivo,
+        }).catch(() => {});
+        await supabase
+          .from("rascunhos")
+          .update({ status: "descartado", erro_envio: checkTxtDup.motivo })
+          .eq("id", rascunho.id);
+        return;
+      }
+    }
+
+    if (audioPronto) {
+      persistenciaAudio.registrarTentativa({
+        idConversa: conversa.id,
+        tipo: "audio",
+        idMensagemEntrada: audioPronto.idMensagemEntrada || null,
+        audioId: audioPronto.audioId || audioPronto.vozId,
+        texto: rascunho.texto_sugerido,
+        finalidadeComercial: rascunho.categoria || null,
+        estadoEntrega: "enviando",
+      });
+    }
+
     let envio = audioPronto
       ? await tentar(
           () =>
@@ -674,38 +866,41 @@ export function criarEscuta({
         });
 
     if (audioPronto && envio.ok) {
-      ultimoAudioPorConversa.set(conversa.id, audioPronto.chaveAudio);
-      estadoCanalPorConversa.set(
-        conversa.id,
-        atualizarEstadoCanal(estadoCanalPorConversa.get(conversa.id), "audio", audioPronto.chaveAudio)
-      );
+      const keyAud = envio?.valor?.keyId || envio?.valor?.key?.id || envio?.valor?.id || null;
+      persistenciaAudio.registrarTentativa({
+        idConversa: conversa.id,
+        tipo: "audio",
+        idMensagemEntrada: audioPronto.idMensagemEntrada || null,
+        audioId: audioPronto.audioId || audioPronto.vozId,
+        texto: rascunho.texto_sugerido,
+        finalidadeComercial: rascunho.categoria || null,
+        estadoEntrega: keyAud ? "confirmado" : "resultado_incerto",
+        idMensagemExterno: keyAud,
+      });
       log.destaque(
         `[Vez Voice] 🎙 PTT enviado (${audioPronto.duracaoSeg ?? "?"}s, voz=${audioPronto.vozId}, fmt=${audioPronto.formato}, cache=${audioPronto.cacheHit}) → ${conversa.nome ?? conversa.telefone}`
       );
+    } else if (audioPronto && !envio.ok) {
+      // NUNCA reenvia como texto após falha/timeout no sendAudio (evita duplicidade áudio+texto)
+      persistenciaAudio.registrarTentativa({
+        idConversa: conversa.id,
+        tipo: "audio",
+        idMensagemEntrada: audioPronto.idMensagemEntrada || null,
+        audioId: audioPronto.audioId || audioPronto.vozId,
+        texto: rascunho.texto_sugerido,
+        finalidadeComercial: rascunho.categoria || null,
+        estadoEntrega: "resultado_incerto",
+      });
     } else if (!audioPronto && envio.ok) {
-      estadoCanalPorConversa.set(
-        conversa.id,
-        atualizarEstadoCanal(estadoCanalPorConversa.get(conversa.id), "texto")
-      );
-    }
-
-    if (!envio.ok && (String(envio.erro).includes("does not exist") || String(envio.erro).includes("404"))) {
-      const fallbackWhatsapp = maestro.qualquerCliente?.();
-      if (fallbackWhatsapp && fallbackWhatsapp !== whatsapp) {
-        log.info(`[Escuta] Instância falhou com 404. Tentando envio pelo WhatsApp ativo conectado...`);
-        const reenvio = await tentar(() => fallbackWhatsapp.sendMessage(destino, rascunho.texto_sugerido), {
-          nome: `reenvio alternativo para ${conversa.nome ?? conversa.telefone}`,
-          tentativas: 1,
-        });
-        if (reenvio.ok) {
-          envio = reenvio;
-          enviouComoAudio = false;
-          estadoCanalPorConversa.set(
-            conversa.id,
-            atualizarEstadoCanal(estadoCanalPorConversa.get(conversa.id), "texto")
-          );
-        }
-      }
+      const keyTxt = envio?.valor?.keyId || envio?.valor?.key?.id || envio?.valor?.id || null;
+      persistenciaAudio.registrarTentativa({
+        idConversa: conversa.id,
+        tipo: "texto",
+        texto: rascunho.texto_sugerido,
+        finalidadeComercial: rascunho.categoria || null,
+        estadoEntrega: keyTxt ? "confirmado" : "resultado_incerto",
+        idMensagemExterno: keyTxt,
+      });
     }
 
     if (!envio.ok) {

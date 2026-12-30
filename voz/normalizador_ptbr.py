@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 
 _SUBSTITUICOES = [
-    (re.compile(r"\bRyan\b", re.IGNORECASE), "Rian"),
+    (re.compile(r"\bRyan\b", re.IGNORECASE), "Rían"),
     (re.compile(r"\bCapitalCred\b", re.IGNORECASE), "Capital Cred"),
     (re.compile(r"\bINSS\b"), "I N S S"),
     (re.compile(r"\bCNPJ\b"), "C N P J"),

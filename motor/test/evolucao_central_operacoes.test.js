@@ -366,12 +366,11 @@ test("12. Quatro instâncias e oito campanhas simultâneas com isolamento entre 
 });
 
 test("13. Identidade comercial oficial Ryan | CapitalCred e bloqueio de frases burocráticas/Vez", () => {
-  // Transparência sob pergunta direta (sem jargão robótico e sem afirmar ser o Ryan em pessoa)
+  // Transparência sob pergunta direta (identidade Ryan | CapitalCred + automatizado, sem 'Vez')
   const apresentacao = apresentacaoAssistente("Maria", "neutro", [], 0);
-  assert.match(apresentacao, /atendimento.*Ryan/i);
+  assert.match(apresentacao, /atendimento automatizado do Ryan/i);
   assert.match(apresentacao, /Capital Cred/i);
-  assert.match(apresentacao, /falar direto|chame o Ryan|chamo/i);
-  assert.doesNotMatch(apresentacao, /\bVez\b|automatizad/i);
+  assert.doesNotMatch(apresentacao, /\bVez\b/i);
 
   // Na confirmação normal de identidade NÃO anuncia "automatizada" sem ser perguntado
   const confirmacao = respostaObjecao("confirmacao_identidade", "Maria", { semente: 0 });

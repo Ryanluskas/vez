@@ -70,6 +70,24 @@ export function criarMemoria(supabase, userId) {
       registro.ultima_pergunta_cliente ?? perguntado._ultima_pergunta_cliente ?? null;
     const contextoCampanha =
       registro.contexto_campanha ?? perguntado._contexto_campanha ?? null;
+    const mcBruto =
+      registro.memoria_comercial && typeof registro.memoria_comercial === "object"
+        ? registro.memoria_comercial
+        : perguntado._memoria_comercial && typeof perguntado._memoria_comercial === "object"
+          ? perguntado._memoria_comercial
+          : {};
+    const memoriaComercial = {
+      duvidas_respondidas: Array.isArray(mcBruto.duvidas_respondidas) ? mcBruto.duvidas_respondidas : [],
+      objetivo_declarado: mcBruto.objetivo_declarado ?? registro.objetivo ?? null,
+      objecoes_pendentes: Array.isArray(mcBruto.objecoes_pendentes) ? mcBruto.objecoes_pendentes : [],
+      preferencia_comunicacao: mcBruto.preferencia_comunicacao ?? "automatico",
+      propostas_apresentadas: Array.isArray(mcBruto.propostas_apresentadas) ? mcBruto.propostas_apresentadas : [],
+      condicoes_confirmadas: mcBruto.condicoes_confirmadas ?? null,
+      documentos_recebidos: Array.isArray(mcBruto.documentos_recebidos) ? mcBruto.documentos_recebidos : [],
+      documentos_pendentes: Array.isArray(mcBruto.documentos_pendentes) ? mcBruto.documentos_pendentes : [],
+      ultima_pergunta_feita: mcBruto.ultima_pergunta_feita ?? ultimaPerguntaAgente ?? null,
+      proxima_acao_permitida: mcBruto.proxima_acao_permitida ?? null,
+    };
 
     return {
       ...registro,
@@ -79,6 +97,7 @@ export function criarMemoria(supabase, userId) {
       ultima_pergunta_agente: ultimaPerguntaAgente,
       ultima_pergunta_cliente: ultimaPerguntaCliente,
       contexto_campanha: contextoCampanha,
+      memoria_comercial: memoriaComercial,
     };
   }
 
@@ -669,11 +688,66 @@ export function criarMemoria(supabase, userId) {
     return aprender(idConversa, { [campo]: novoValor, retificar: true });
   }
 
+  /*
+    Atualiza a memória comercial estruturada (Missão 04).
+    Persiste dentro de `perguntado._memoria_comercial` para compatibilidade
+    total antes e depois da Migration 33.
+  */
+  async function atualizarMemoriaComercial(idConversa, patch = {}) {
+    const atual = await garantir(idConversa);
+    if (!atual) return null;
+    const mcAtual = atual.memoria_comercial ?? {};
+    const unirLista = (base, nova) =>
+      Array.from(new Set([...(Array.isArray(base) ? base : []), ...(Array.isArray(nova) ? nova : [])]));
+    const proxima = {
+      duvidas_respondidas: patch.duvidas_respondidas
+        ? unirLista(mcAtual.duvidas_respondidas, patch.duvidas_respondidas)
+        : mcAtual.duvidas_respondidas ?? [],
+      objetivo_declarado:
+        patch.objetivo_declarado !== undefined ? patch.objetivo_declarado : mcAtual.objetivo_declarado ?? null,
+      objecoes_pendentes:
+        patch.substituir_objecoes
+          ? Array.isArray(patch.objecoes_pendentes) ? patch.objecoes_pendentes : []
+          : patch.objecoes_pendentes
+            ? unirLista(mcAtual.objecoes_pendentes, patch.objecoes_pendentes)
+            : mcAtual.objecoes_pendentes ?? [],
+      preferencia_comunicacao:
+        patch.preferencia_comunicacao ?? mcAtual.preferencia_comunicacao ?? "automatico",
+      propostas_apresentadas: patch.propostas_apresentadas
+        ? [...(mcAtual.propostas_apresentadas ?? []), ...patch.propostas_apresentadas]
+        : mcAtual.propostas_apresentadas ?? [],
+      condicoes_confirmadas:
+        patch.condicoes_confirmadas !== undefined ? patch.condicoes_confirmadas : mcAtual.condicoes_confirmadas ?? null,
+      documentos_recebidos: patch.documentos_recebidos
+        ? unirLista(mcAtual.documentos_recebidos, patch.documentos_recebidos)
+        : mcAtual.documentos_recebidos ?? [],
+      documentos_pendentes:
+        patch.documentos_pendentes !== undefined
+          ? Array.isArray(patch.documentos_pendentes) ? patch.documentos_pendentes : []
+          : mcAtual.documentos_pendentes ?? [],
+      ultima_pergunta_feita:
+        patch.ultima_pergunta_feita !== undefined ? patch.ultima_pergunta_feita : mcAtual.ultima_pergunta_feita ?? null,
+      proxima_acao_permitida:
+        patch.proxima_acao_permitida !== undefined ? patch.proxima_acao_permitida : mcAtual.proxima_acao_permitida ?? null,
+    };
+
+    const perguntado = { ...(atual.perguntado ?? {}), _memoria_comercial: proxima };
+    const agora = new Date().toISOString();
+    const { data } = await supabase
+      .from("memoria")
+      .update({ perguntado, atualizado_em: agora })
+      .eq("id_conversa", idConversa)
+      .select("*")
+      .single();
+    return hidratar(data ?? { ...atual, perguntado, memoria_comercial: proxima });
+  }
+
   return {
     ler,
     garantir,
     aprender,
     retificar,
+    atualizarMemoriaComercial,
     aprenderDaAbordagem,
     guardarSimulacao,
     guardarContextoCampanha,

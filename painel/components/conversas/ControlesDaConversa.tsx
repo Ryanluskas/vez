@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useRef } from "react";
+import Link from "next/link";
 import {
   mudarEtapa,
   alternarSeguimento,
@@ -46,16 +47,24 @@ export function ControlesDaConversa({
         andou é você.
       */}
       {soVoce && atendendo ? (
-        <form action={salvarDevolucao}>
-          <input type="hidden" name="id" value={id} />
-          <button
-            type="submit"
-            title={`O bot volta a decidir em ${nome}. O contador de idas e vindas zera.`}
-            className="rounded-md px-2 py-1 text-[11px] whitespace-nowrap text-jade transition-colors hover:bg-sup"
+        <div className="flex items-center gap-1.5">
+          <Link
+            href={`/inteligencia-comercial/avaliacao?conversa=${encodeURIComponent(id)}`}
+            className="rounded-md border border-fio px-2 py-1 text-[11px] whitespace-nowrap text-texto2 transition-colors hover:border-jade hover:text-texto"
           >
-            Devolver ao bot
-          </button>
-        </form>
+            Avaliar Vez
+          </Link>
+          <form action={salvarDevolucao}>
+            <input type="hidden" name="id" value={id} />
+            <button
+              type="submit"
+              title={`O bot volta a decidir em ${nome}. O contador de idas e vindas zera.`}
+              className="rounded-md px-2 py-1 text-[11px] whitespace-nowrap text-jade transition-colors hover:bg-sup"
+            >
+              Devolver ao bot
+            </button>
+          </form>
+        </div>
       ) : null}
 
       {atendendo ? (

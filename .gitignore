@@ -60,6 +60,8 @@ voz/biblioteca/originais/
 voz/biblioteca/pregerados/
 voz/biblioteca/indice.json
 motor/src/lab/resultados/
+motor/dados/*.csv
+motor/dados/lista_piloto_*
 voz/*.log
 voz/**/__pycache__/
 voz/**/*.pyc

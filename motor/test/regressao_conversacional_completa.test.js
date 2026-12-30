@@ -211,7 +211,7 @@ test("Cenário F — Decisão compartilhada com esposa: acolhe sem mudar de assu
   assert.equal(obj.tipo, TIPOS_OBJECAO.CONVERSAR_FAMILIA);
 
   const resp = respostaObjecao(TIPOS_OBJECAO.CONVERSAR_FAMILIA, "Paulo");
-  assert.match(resp, /conversar\s+em\s+casa|olharem\s+juntos/i);
+  assert.match(resp, /conversar\s+em\s+casa|olharem\s+juntos|conversa\s+com\s+calma/i);
   assert.equal(
     /aposentado|pensionista|servidor\s+p[uú]blico/i.test(resp),
     false,

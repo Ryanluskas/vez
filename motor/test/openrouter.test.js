@@ -266,6 +266,9 @@ test("Gestor IA: OpenRouter com falha 503 chaveia automaticamente para Ollama lo
   await new Promise((r) => serverOR.listen(portaOR, r));
   await new Promise((r) => serverOllama.listen(portaOllama, r));
 
+  const ollamaCriticoAnterior = process.env.VEZ_OLLAMA_CAMINHO_CRITICO;
+  process.env.VEZ_OLLAMA_CAMINHO_CRITICO = "1";
+
   try {
     const gestor = criarGestorIA({
       provedorPrimarioNome: "openrouter",
@@ -295,6 +298,8 @@ test("Gestor IA: OpenRouter com falha 503 chaveia automaticamente para Ollama lo
     assert.equal(resultado.categoria, "saudacao");
     assert.equal(resultado.precisa_do_ryan, false);
   } finally {
+    if (ollamaCriticoAnterior === undefined) delete process.env.VEZ_OLLAMA_CAMINHO_CRITICO;
+    else process.env.VEZ_OLLAMA_CAMINHO_CRITICO = ollamaCriticoAnterior;
     serverOR.close();
     serverOllama.close();
   }

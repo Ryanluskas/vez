@@ -68,6 +68,8 @@ type ItemBiblioteca = {
   status: string;
   rotulo?: string | null;
   chave_frequente?: string | null;
+  finalidade_comercial?: string | null;
+  oficial?: boolean;
   texto: string;
   motor: string;
   motor_nome: string;
@@ -143,15 +145,76 @@ type SaudeVoz = {
   };
 };
 
-type Aba = "estudio" | "galeria" | "comparador" | "biblioteca";
+type Aba = "estudio" | "galeria" | "comparador" | "qualidade" | "biblioteca";
+
+const FINALIDADES_COMERCIAIS = [
+  { id: "apresentacao", titulo: "Apresentação" },
+  { id: "explicacao_consultoria", titulo: "Explicação da consultoria" },
+  { id: "solicitacao_simulacao", titulo: "Solicitação de simulação" },
+  { id: "acompanhamento", titulo: "Acompanhamento" },
+  { id: "explicacao_prazo", titulo: "Explicação de prazo" },
+  { id: "duvidas_frequentes", titulo: "Dúvidas frequentes" },
+  { id: "orientacao_documental", titulo: "Orientação documental" },
+  { id: "tutorial_santander", titulo: "Tutorial Santander" },
+  { id: "confirmacao_recebimento", titulo: "Confirmação de recebimento" },
+  { id: "pos_venda", titulo: "Pós-venda" },
+] as const;
+
+type PainelQualidade = {
+  resumo: {
+    total_finalidades: number;
+    oficiais_aprovadas: number;
+    pendentes_aprovacao: number;
+    faltam_gravar: number;
+    sinteticos_rejeitados: number;
+  };
+  finalidades: Array<{
+    id: string;
+    titulo: string;
+    descricao: string;
+    status_cobertura: "oficial_aprovada" | "aprovada_sem_oficial" | "pendente_aprovacao" | "falta_gravar";
+    oficial: ItemBiblioteca | null;
+    originais_aprovados: number;
+    originais_pendentes: number;
+    originais: ItemBiblioteca[];
+    sintetico_referencia: ItemBiblioteca | null;
+    roteiro_sugerido: { finalidade: string; titulo: string; quando_usar: string; duracao_alvo_seg: number; roteiro: string } | null;
+  }>;
+  comparacao_3vias: Array<{
+    finalidade: string;
+    titulo: string;
+    original: ItemBiblioteca | null;
+    sintetico: ItemBiblioteca | null;
+    whatsapp_ogg: {
+      id: string | null;
+      origem: string;
+      url_ogg: string | null;
+      metricas?: {
+        delta_duracao_seg?: number;
+        delta_pico_dbfs?: number;
+        delta_rms_dbfs?: number;
+        razao_compressao?: number;
+        clipping_introduzido?: boolean;
+        wav?: { pico_dbfs?: number; rms_dbfs?: number; bytes?: number; duracao_seg?: number; taxa_clipping_pct?: number };
+        ogg?: { pico_dbfs?: number; rms_dbfs?: number; bytes?: number; duracao_seg?: number; taxa_clipping_pct?: number };
+      } | null;
+    } | null;
+  }>;
+  roteiros_necessarios: Array<{
+    finalidade: string;
+    titulo: string;
+    quando_usar: string;
+    duracao_alvo_seg: number;
+    roteiro: string;
+  }>;
+};
 
 const AVALIACOES_MANUAL: Array<{ id: string; rotulo: string; cor: string }> = [
   { id: "excelente", rotulo: "Excelente", cor: "border-jade/50 text-jade bg-jade/10" },
   { id: "natural", rotulo: "Natural", cor: "border-emerald-500/40 text-emerald-400 bg-emerald-500/10" },
   { id: "aceitavel", rotulo: "Aceitável", cor: "border-amber-500/40 text-amber-400 bg-amber-500/10" },
   { id: "robotico", rotulo: "Robótico", cor: "border-orange-500/40 text-orange-400 bg-orange-500/10" },
-  { id: "ruim", rotulo: "Ruim", cor: "border-erro/40 text-erro bg-erro/10" },
-  { id: "descartar", rotulo: "Descartar", cor: "border-fio text-texto3 bg-sup2" },
+  { id: "rejeitado", rotulo: "Rejeitado", cor: "border-erro/40 text-erro bg-erro/10" },
 ];
 
 function urlProxy(caminhoAudio: string | null | undefined) {
@@ -347,7 +410,7 @@ export function VoiceStudioCliente() {
 
   // Estúdio
   const [texto, setTexto] = useState(
-    "Oi, boa tarde! Tudo bem com você? Aqui é o Vez, assistente virtual da Capital Cred. Eu queria te explicar rapidinho como funciona a nossa consultoria."
+    "Oi, boa tarde! Tudo bem? Aqui é o atendimento automatizado do Ryan, da Capital Cred. Queria te explicar rapidinho como funciona nossa análise dos seus contratos."
   );
   const [motorId, setMotorId] = useState("supertonic");
   const [vozId, setVozId] = useState("M1");
@@ -367,23 +430,109 @@ export function VoiceStudioCliente() {
   const [comparando, setComparando] = useState(false);
   const [itensComp, setItensComp] = useState<ItemBiblioteca[]>([]);
 
-  // Biblioteca
+  // Biblioteca e Qualidade
   const [filtroBib, setFiltroBib] = useState("todos");
   const [pregerando, setPregerando] = useState(false);
   const [uploadRotulo, setUploadRotulo] = useState("");
   const [uploadChave, setUploadChave] = useState("");
+  const [uploadFinalidade, setUploadFinalidade] = useState("apresentacao");
+  const [uploadAprovado, setUploadAprovado] = useState(false);
   const [uploadTexto, setUploadTexto] = useState("");
+  const [painelQualidade, setPainelQualidade] = useState<PainelQualidade | null>(null);
+  const [itemOggPreviewId, setItemOggPreviewId] = useState<string>("");
   const fileRef = useRef<HTMLInputElement | null>(null);
+
+  // Gravador rápido do navegador (MediaRecorder)
+  const [gravFinalidade, setGravFinalidade] = useState("apresentacao");
+  const [gravando, setGravando] = useState(false);
+  const [gravUrl, setGravUrl] = useState<string | null>(null);
+  const [gravBlob, setGravBlob] = useState<Blob | null>(null);
+  const [gravTexto, setGravTexto] = useState("");
+  const [gravSalvando, setGravSalvando] = useState(false);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const chunksRef = useRef<BlobPart[]>([]);
+
+  const iniciarGravacao = async () => {
+    setErro(null);
+    if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) {
+      setErro("Seu navegador não liberou acesso ao microfone neste endereço.");
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const mr = new MediaRecorder(stream);
+      chunksRef.current = [];
+      mr.ondataavailable = (ev) => {
+        if (ev.data.size > 0) chunksRef.current.push(ev.data);
+      };
+      mr.onstop = () => {
+        const blob = new Blob(chunksRef.current, { type: mr.mimeType || "audio/webm" });
+        setGravBlob(blob);
+        setGravUrl(URL.createObjectURL(blob));
+        stream.getTracks().forEach((t) => t.stop());
+      };
+      mediaRecorderRef.current = mr;
+      mr.start();
+      setGravando(true);
+    } catch {
+      setErro("Não foi possível acessar o microfone. Verifique a permissão no navegador.");
+    }
+  };
+
+  const pararGravacao = () => {
+    const mr = mediaRecorderRef.current;
+    if (mr && mr.state !== "inactive") {
+      mr.stop();
+    }
+    setGravando(false);
+  };
+
+  const descartarGravacao = () => {
+    if (gravUrl) URL.revokeObjectURL(gravUrl);
+    setGravUrl(null);
+    setGravBlob(null);
+  };
+
+  const salvarGravacaoAprovada = async () => {
+    if (!gravBlob) return;
+    setGravSalvando(true);
+    setErro(null);
+    try {
+      const ext = gravBlob.type.includes("ogg") ? "ogg" : "webm";
+      const file = new File([gravBlob], `ryan_${gravFinalidade}.${ext}`, { type: gravBlob.type || "audio/webm" });
+      const form = new FormData();
+      form.append("arquivo", file);
+      form.append("rotulo", `Gravação Ryan · ${FINALIDADES_COMERCIAIS.find((f) => f.id === gravFinalidade)?.titulo ?? gravFinalidade}`);
+      form.append("finalidade_comercial", gravFinalidade);
+      form.append("chave_frequente", gravFinalidade);
+      form.append("aprovado_explicitamente", "true");
+      form.append("oficial", "true");
+      form.append("texto", gravTexto);
+      const res = await fetch("/api/voz/biblioteca/upload", { method: "POST", body: form });
+      const json = await res.json();
+      if (!res.ok || !json.ok) {
+        throw new Error(json.detail || json.erro || "Falha ao salvar gravação.");
+      }
+      descartarGravacao();
+      setGravTexto("");
+      await carregarTudo();
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : "Erro ao salvar gravação.");
+    } finally {
+      setGravSalvando(false);
+    }
+  };
 
   const carregarTudo = useCallback(async () => {
     setCarregando(true);
     setErro(null);
     try {
-      const [rSaude, rMod, rVoz, rBib] = await Promise.all([
+      const [rSaude, rMod, rVoz, rBib, rQual] = await Promise.all([
         fetch("/api/voz/saude").then((r) => r.json()),
         fetch("/api/voz/modelos").then((r) => r.json()),
         fetch("/api/voz/vozes").then((r) => r.json()),
         fetch("/api/voz/biblioteca?categoria=todos").then((r) => r.json()),
+        fetch("/api/voz/qualidade/painel").then((r) => r.json()).catch(() => null),
       ]);
       setSaude(rSaude);
       if (rSaude?.offline) {
@@ -396,7 +545,12 @@ export function VoiceStudioCliente() {
       setPerfis(rVoz.perfis ?? []);
       const itens: ItemBiblioteca[] = rBib.itens ?? [];
       setBiblioteca(itens);
+      if (rQual?.ok) setPainelQualidade(rQual);
       if (!ultimoItem && itens.length > 0) setUltimoItem(itens[0]);
+      if (!itemOggPreviewId) {
+        const comOgg = itens.find((i) => i.url_ogg);
+        if (comOgg) setItemOggPreviewId(comOgg.id);
+      }
 
       const disp = listaMod.filter((m) => m.disponivel);
       if (disp.length > 0 && !disp.some((m) => m.id === motorId)) {
@@ -563,7 +717,9 @@ export function VoiceStudioCliente() {
     const form = new FormData();
     form.append("arquivo", file);
     form.append("rotulo", uploadRotulo || file.name);
-    form.append("chave_frequente", uploadChave);
+    form.append("chave_frequente", uploadChave || uploadFinalidade);
+    form.append("finalidade_comercial", uploadFinalidade);
+    form.append("aprovado_explicitamente", String(uploadAprovado));
     form.append("texto", uploadTexto);
     const res = await fetch("/api/voz/biblioteca/upload", { method: "POST", body: form });
     const json = await res.json();
@@ -572,14 +728,28 @@ export function VoiceStudioCliente() {
       setUploadRotulo("");
       setUploadChave("");
       setUploadTexto("");
+      setUploadAprovado(false);
       if (fileRef.current) fileRef.current.value = "";
+      void carregarTudo();
     }
+  };
+
+  const marcarOriginalOficial = async (itemId: string, finalidade: string) => {
+    const res = await fetch(`/api/voz/biblioteca/${encodeURIComponent(itemId)}/oficial?finalidade_comercial=${encodeURIComponent(finalidade)}`, {
+      method: "POST",
+    });
+    const json = await res.json();
+    if (!res.ok || !json.ok) {
+      setErro(json.detail || json.erro || "Somente áudios explicitamente aprovados podem virar oficiais.");
+      return;
+    }
+    await carregarTudo();
   };
 
   const bibFiltrada = useMemo(() => {
     if (filtroBib === "todos") return biblioteca;
-    if (filtroBib === "aprovados") return biblioteca.filter((i) => i.status === "aprovado" || ["excelente", "natural"].includes(i.avaliacao_humana || ""));
-    if (filtroBib === "rejeitados") return biblioteca.filter((i) => i.status === "rejeitado" || ["robotico", "ruim", "descartar"].includes(i.avaliacao_humana || ""));
+    if (filtroBib === "aprovados") return biblioteca.filter((i) => i.status === "aprovado" && ["excelente", "natural", "aceitavel"].includes(i.avaliacao_humana || ""));
+    if (filtroBib === "rejeitados") return biblioteca.filter((i) => i.status === "rejeitado" || ["robotico", "rejeitado", "ruim", "descartar"].includes(i.avaliacao_humana || ""));
     if (filtroBib === "originais") return biblioteca.filter((i) => i.categoria === "original");
     if (filtroBib === "frequentes") return biblioteca.filter((i) => i.categoria === "frequente");
     return biblioteca.filter((i) => i.categoria === filtroBib);
@@ -630,6 +800,7 @@ export function VoiceStudioCliente() {
           { id: "estudio", nome: "Estúdio", icone: Mic },
           { id: "galeria", nome: "Galeria de vozes", icone: AudioLines },
           { id: "comparador", nome: "Comparador", icone: Scale },
+          { id: "qualidade", nome: "Laboratório de Qualidade", icone: CheckCircle2 },
           { id: "biblioteca", nome: "Biblioteca", icone: Layers },
         ] as const).map((t) => {
           const Icone = t.icone;
@@ -993,35 +1164,290 @@ export function VoiceStudioCliente() {
         </div>
       )}
 
-      {/* ABA 4: BIBLIOTECA */}
+      {/* ABA 4: LABORATÓRIO DE QUALIDADE (3 VIAS + OFICIAIS + ROTEIROS) */}
+      {aba === "qualidade" && (
+        <div className="space-y-5">
+          {painelQualidade && (
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <div className="rounded-xl border border-fio bg-sup p-3">
+                <p className="text-[11px] text-texto3">Oficiais aprovadas</p>
+                <p className="text-[20px] font-semibold text-jade">{painelQualidade.resumo.oficiais_aprovadas}/{painelQualidade.resumo.total_finalidades}</p>
+              </div>
+              <div className="rounded-xl border border-fio bg-sup p-3">
+                <p className="text-[11px] text-texto3">Originais pendentes</p>
+                <p className="text-[20px] font-semibold text-amber-400">{painelQualidade.resumo.pendentes_aprovacao}</p>
+              </div>
+              <div className="rounded-xl border border-fio bg-sup p-3">
+                <p className="text-[11px] text-texto3">Faltam gravar</p>
+                <p className="text-[20px] font-semibold text-texto">{painelQualidade.resumo.faltam_gravar}</p>
+              </div>
+              <div className="rounded-xl border border-fio bg-sup p-3">
+                <p className="text-[11px] text-texto3">Sintéticos rejeitados</p>
+                <p className="text-[20px] font-semibold text-erro">{painelQualidade.resumo.sinteticos_rejeitados}</p>
+              </div>
+            </div>
+          )}
+
+          {/* Gravador rápido do Ryan (Gravar -> Ouvir -> Regravar -> Aprovar e Salvar) */}
+          <div className="rounded-xl border border-jade/35 bg-sup p-5 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="text-[14px] font-semibold text-texto flex items-center gap-2">
+                  <Mic className="h-4 w-4 text-jade" />
+                  Gravador rápido do Ryan
+                </h3>
+                <p className="text-[12px] text-texto2">Grave direto no navegador, ouça, regrave se precisar e aprove como áudio oficial da finalidade.</p>
+              </div>
+              <select
+                value={gravFinalidade}
+                onChange={(e) => setGravFinalidade(e.target.value)}
+                className="h-8 rounded-lg border border-fio bg-fundo px-2.5 text-[12px] text-texto"
+              >
+                {FINALIDADES_COMERCIAIS.map((f) => (
+                  <option key={f.id} value={f.id}>{f.titulo}</option>
+                ))}
+              </select>
+            </div>
+            <input
+              value={gravTexto}
+              onChange={(e) => setGravTexto(e.target.value)}
+              placeholder="Transcrição do que você falou (opcional, ajuda a validar compatibilidade factual)"
+              className="w-full h-8 rounded-lg border border-fio bg-fundo px-2.5 text-[12px] text-texto"
+            />
+            <div className="flex flex-wrap items-center gap-2">
+              {!gravando ? (
+                <button
+                  type="button"
+                  onClick={() => void iniciarGravacao()}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-jade px-3.5 text-[12px] font-semibold text-fundo cursor-pointer"
+                >
+                  <Mic className="h-3.5 w-3.5" />
+                  {gravBlob ? "Regravar" : "Gravar"}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={pararGravacao}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-erro px-3.5 text-[12px] font-semibold text-white cursor-pointer"
+                >
+                  <Square className="h-3.5 w-3.5 fill-current" />
+                  Parar
+                </button>
+              )}
+              {gravUrl && (
+                <>
+                  <audio controls src={gravUrl} className="h-9 flex-1 min-w-[200px]" />
+                  <button
+                    type="button"
+                    onClick={descartarGravacao}
+                    className="inline-flex h-9 items-center rounded-lg border border-fio bg-sup2 px-3 text-[12px] text-texto2 cursor-pointer"
+                  >
+                    Descartar
+                  </button>
+                  <button
+                    type="button"
+                    disabled={gravSalvando}
+                    onClick={() => void salvarGravacaoAprovada()}
+                    className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-jade/50 bg-jade/15 px-3 text-[12px] font-semibold text-jade cursor-pointer disabled:opacity-50"
+                  >
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                    {gravSalvando ? "Salvando..." : "Aprovar e definir como Oficial"}
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
+
+          {/* Comparação lado a lado (Original vs Sintética WAV vs WhatsApp OGG/Opus) */}
+          <div className="rounded-xl border border-fio bg-sup p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="text-[14px] font-semibold text-texto">Comparação lado a lado (Original · Sintética · WhatsApp OGG/Opus)</h3>
+                <p className="text-[12px] text-texto2">Ouça os três arquivos e avalie como excelente, natural, aceitável, robótico ou rejeitado.</p>
+              </div>
+              <select
+                value={itemOggPreviewId}
+                onChange={(e) => setItemOggPreviewId(e.target.value)}
+                className="h-8 rounded-lg border border-fio bg-fundo px-2.5 text-[12px] text-texto max-w-[260px]"
+              >
+                {biblioteca.filter((i) => i.url_ogg).map((i) => (
+                  <option key={i.id} value={i.id}>
+                    {i.rotulo || i.id} ({i.motor})
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {(() => {
+              const sel = biblioteca.find((i) => i.id === itemOggPreviewId) || biblioteca.find((i) => i.url_ogg) || null;
+              const orig = biblioteca.find((i) => i.categoria === "original" && (!sel?.chave_frequente || i.chave_frequente === sel.chave_frequente)) || biblioteca.find((i) => i.categoria === "original") || null;
+              const sint = sel && sel.categoria !== "original" ? sel : biblioteca.find((i) => i.categoria !== "original" && i.url_wav) || null;
+              const alvoOgg = sel?.url_ogg ? sel : orig?.url_ogg ? orig : sint?.url_ogg ? sint : null;
+              return (
+                <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
+                  <div className="rounded-xl border border-fio bg-fundo p-3 space-y-2">
+                    <span className="text-[11px] font-mono uppercase text-jade">1. Gravação original</span>
+                    {orig ? (
+                      <>
+                        <p className="text-[12px] font-medium text-texto truncate">{orig.rotulo || orig.id}</p>
+                        <audio controls preload="none" src={urlProxy(orig.url_wav)} className="w-full h-9" />
+                        <div className="flex flex-wrap gap-1 pt-1">
+                          {AVALIACOES_MANUAL.map((av) => (
+                            <button key={av.id} type="button" onClick={() => void avaliar(orig.id, av.id)} className={`px-2 py-0.5 rounded border text-[10px] cursor-pointer ${orig.avaliacao_humana === av.id ? av.cor : "border-fio text-texto2"}`}>
+                              {av.rotulo}
+                            </button>
+                          ))}
+                        </div>
+                      </>
+                    ) : (
+                      <p className="text-[12px] text-texto3 py-4">Nenhuma gravação original enviada ainda. Use a aba Biblioteca ou a lista abaixo.</p>
+                    )}
+                  </div>
+
+                  <div className="rounded-xl border border-fio bg-fundo p-3 space-y-2">
+                    <span className="text-[11px] font-mono uppercase text-amber-400">2. Voz sintética (WAV)</span>
+                    {sint ? (
+                      <>
+                        <p className="text-[12px] font-medium text-texto truncate">{sint.rotulo || `${sint.motor} · ${sint.voz}`}</p>
+                        <audio controls preload="none" src={urlProxy(sint.url_wav)} className="w-full h-9" />
+                        <p className="text-[10px] font-mono text-texto3">
+                          Pico: {sint.avaliacao_tecnica?.dsp?.pico_dbfs ?? "?"} dBFS · Clip: {sint.avaliacao_tecnica?.dsp?.taxa_clipping_pct ?? 0}% · {sint.duracao_seg}s
+                        </p>
+                        <div className="flex flex-wrap gap-1 pt-1">
+                          {AVALIACOES_MANUAL.map((av) => (
+                            <button key={av.id} type="button" onClick={() => void avaliar(sint.id, av.id)} className={`px-2 py-0.5 rounded border text-[10px] cursor-pointer ${sint.avaliacao_humana === av.id ? av.cor : "border-fio text-texto2"}`}>
+                              {av.rotulo}
+                            </button>
+                          ))}
+                        </div>
+                      </>
+                    ) : (
+                      <p className="text-[12px] text-texto3 py-4">Nenhuma amostra sintética encontrada.</p>
+                    )}
+                  </div>
+
+                  <div className="rounded-xl border border-fio bg-fundo p-3 space-y-2">
+                    <span className="text-[11px] font-mono uppercase text-emerald-400">3. Convertido WhatsApp (OGG/Opus)</span>
+                    {alvoOgg?.url_ogg ? (
+                      <>
+                        <p className="text-[12px] font-medium text-texto truncate">{alvoOgg.rotulo || alvoOgg.id} (.ogg)</p>
+                        <audio controls preload="none" src={urlProxy(alvoOgg.url_ogg)} className="w-full h-9" />
+                        <p className="text-[10px] font-mono text-texto3">Opus 48 kHz mono 64 kbps · single-pass sem dupla compressão</p>
+                      </>
+                    ) : (
+                      <p className="text-[12px] text-texto3 py-4">Nenhum OGG/Opus convertido disponível.</p>
+                    )}
+                  </div>
+                </div>
+              );
+            })()}
+          </div>
+
+          {/* 10 finalidades + gravações oficiais + roteiros ainda necessários */}
+          <div className="space-y-3">
+            <h3 className="text-[13px] font-semibold text-texto">Gravações oficiais e roteiros necessários (10 finalidades)</h3>
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+              {(painelQualidade?.finalidades || []).map((fin) => (
+                <div key={fin.id} className="rounded-xl border border-fio bg-sup p-4 space-y-2.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <h4 className="text-[13px] font-semibold text-texto">{fin.titulo}</h4>
+                      <p className="text-[11px] text-texto2">{fin.descricao}</p>
+                    </div>
+                    <span className={`text-[10px] font-mono px-2 py-0.5 rounded-full shrink-0 ${
+                      fin.status_cobertura === "oficial_aprovada"
+                        ? "bg-jade/15 text-jade"
+                        : fin.status_cobertura === "pendente_aprovacao"
+                          ? "bg-amber-500/15 text-amber-300"
+                          : "bg-sup2 text-texto3"
+                    }`}>
+                      {fin.status_cobertura === "oficial_aprovada"
+                        ? "OFICIAL"
+                        : fin.status_cobertura === "aprovada_sem_oficial"
+                          ? "APROVADA"
+                          : fin.status_cobertura === "pendente_aprovacao"
+                            ? "PENDENTE"
+                            : "FALTA GRAVAR"}
+                    </span>
+                  </div>
+
+                  {fin.roteiro_sugerido && (
+                    <div className="rounded-lg border border-fio bg-fundo px-3 py-2 text-[11px] text-texto2">
+                      <span className="font-mono text-texto3 block mb-0.5">
+                        Roteiro curto (~{fin.roteiro_sugerido.duracao_alvo_seg}s) · {fin.roteiro_sugerido.quando_usar}
+                      </span>
+                      &ldquo;{fin.roteiro_sugerido.roteiro}&rdquo;
+                    </div>
+                  )}
+
+                  {fin.originais.length > 0 && (
+                    <div className="space-y-1.5 pt-1">
+                      {fin.originais.map((o) => (
+                        <div key={o.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-fio/70 px-2.5 py-1.5 text-[11px]">
+                          <span className="text-texto truncate">{o.rotulo || o.id} · <span className="font-mono text-texto3">{o.status}</span></span>
+                          <div className="flex items-center gap-1.5">
+                            {o.status === "aprovado" && !o.oficial && (
+                              <button
+                                type="button"
+                                onClick={() => void marcarOriginalOficial(o.id, fin.id)}
+                                className="rounded border border-jade/40 bg-jade/10 px-2 py-0.5 text-[10px] text-jade cursor-pointer"
+                              >
+                                Definir Oficial
+                              </button>
+                            )}
+                            {o.oficial && <span className="text-[10px] font-mono text-jade">★ Oficial</span>}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ABA 5: BIBLIOTECA */}
       {aba === "biblioteca" && (
         <div className="space-y-5">
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             <div className="rounded-xl border border-fio bg-sup p-4 space-y-3">
               <h3 className="text-[13px] font-semibold text-texto flex items-center gap-2">
                 <Upload className="h-4 w-4 text-jade" />
-                Enviar áudio original do consultor (futuro)
+                Enviar gravação original do Ryan
               </h3>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 <input
                   value={uploadRotulo}
                   onChange={(e) => setUploadRotulo(e.target.value)}
-                  placeholder="Rótulo (ex: Saudação Ryan)"
+                  placeholder="Rótulo (ex: Apresentação Ryan)"
                   className="h-8 rounded-lg border border-fio bg-fundo px-2.5 text-[12px] text-texto"
                 />
-                <input
-                  value={uploadChave}
-                  onChange={(e) => setUploadChave(e.target.value)}
-                  placeholder="Chave (ex: saudacao_inicial)"
+                <select
+                  value={uploadFinalidade}
+                  onChange={(e) => setUploadFinalidade(e.target.value)}
                   className="h-8 rounded-lg border border-fio bg-fundo px-2.5 text-[12px] text-texto"
-                />
+                >
+                  {FINALIDADES_COMERCIAIS.map((f) => (
+                    <option key={f.id} value={f.id}>{f.titulo}</option>
+                  ))}
+                </select>
               </div>
               <input
                 value={uploadTexto}
                 onChange={(e) => setUploadTexto(e.target.value)}
-                placeholder="Transcrição de referência (opcional)"
+                placeholder="Transcrição fiel do áudio (usada para checar compatibilidade)"
                 className="w-full h-8 rounded-lg border border-fio bg-fundo px-2.5 text-[12px] text-texto"
               />
+              <label className="flex items-center gap-2 text-[11px] text-texto2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={uploadAprovado}
+                  onChange={(e) => setUploadAprovado(e.target.checked)}
+                />
+                Aprovar explicitamente para uso imediato (se desmarcado, entra como pendente)
+              </label>
               <div className="flex items-center gap-2">
                 <input ref={fileRef} type="file" accept="audio/*" className="text-[11px] text-texto2 flex-1" />
                 <button

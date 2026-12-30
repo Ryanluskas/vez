@@ -462,6 +462,7 @@ describe("Missão 02.2 — Testes Adversariais de Estabilização e Homologaçã
           {
             id: convId,
             user_id: uid,
+            id_conexao: "default",
             telefone: "5511977776666",
             nome: "Maria Timeout",
             id_chat: "5511977776666@c.us",
@@ -568,6 +569,7 @@ describe("Missão 02.2 — Testes Adversariais de Estabilização e Homologaçã
   });
 
   it("Cenário 5: Queda do OpenRouter (429 / 402 / 503 / timeout) — aciona fallback automático para Ollama local e registra telemetria de ambos", async () => {
+    process.env.VEZ_OLLAMA_CAMINHO_CRITICO = "1";
     const db = criarBancoEmMemoria();
     const gestor = criarGestorIA({
       supabase: db,
@@ -637,6 +639,7 @@ describe("Missão 02.2 — Testes Adversariais de Estabilização e Homologaçã
   });
 
   it("Cenário 6: Falha simultânea de OpenRouter e Ollama — retorna null sem cascata redundante (apenas 1 chamada a cada) e preserva regra de ouro", async () => {
+    process.env.VEZ_OLLAMA_CAMINHO_CRITICO = "1";
     const openrouterOriginal = gestorMultiprovedor.obterProvedor("openrouter");
     const ollamaOriginal = gestorMultiprovedor.obterProvedor("ollama");
 
@@ -887,7 +890,7 @@ describe("Missão 02.2 — Testes Adversariais de Estabilização e Homologaçã
         true,
         "Intervenção manual do consultor no WAHA deve gravar so_voce=true no banco sem erro de coluna inexistente"
       );
-      assert.equal(db.tabelas.conversas[0].estagio, "aguardando_cliente");
+      assert.equal(db.tabelas.conversas[0].estagio, "aguardando_voce");
 
       await maestro.desligarTudo();
     } finally {
@@ -969,13 +972,28 @@ describe("Missão 02.2 — Testes Adversariais de Estabilização e Homologaçã
       "criarProvedorPorTipo deve rejeitar tipos desconhecidos"
     );
 
-    // 10c. Conflito de 'Sim' pós-proposta vs aceite de abordagem inicial
-    const contextoSemProposta = interpretarMensagemCurtaContextual(
+    // 10c. Conflito de 'Sim' sem pergunta clara (V2) vs 'Sim' pós-pergunta explícita vs pós-proposta
+    const contextoSemPergunta = interpretarMensagemCurtaContextual(
       "Sim",
       { simulacao: null },
       { etapa: "primeiro_atendimento" }
     );
-    assert.equal(contextoSemProposta?.tipo, "aceite_contextual", "Antes da proposta, 'Sim' é aceite_contextual");
+    assert.equal(
+      contextoSemPergunta?.tipo,
+      "confirmacao_sem_pergunta_clara",
+      "Sem pergunta clara anterior, 'Sim' isolado NÃO deve autorizar ação implícita (V2)"
+    );
+
+    const contextoComPergunta = interpretarMensagemCurtaContextual(
+      "Sim",
+      { simulacao: null, ultima_pergunta_agente: "Posso te explicar como funciona?" },
+      { etapa: "primeiro_atendimento" }
+    );
+    assert.equal(
+      contextoComPergunta?.tipo,
+      "explicacao_permitida",
+      "Após pergunta explícita de explicação, 'Sim' é explicacao_permitida"
+    );
 
     const contextoComProposta = interpretarMensagemCurtaContextual(
       "Sim",

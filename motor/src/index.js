@@ -172,7 +172,7 @@ async function principal() {
   let webhookServidor = null;
   let maestro = null;
   const allana = process.env.VEZ_ALLANA_ATIVA === "1" && webhookSecret && ["evolution", "waha"].includes(tipoProvedor)
-    ? criarRecepcaoAllana({ supabase, getMaestro: () => maestro, tipoProvedor }) : null;
+    ? criarRecepcaoAllana({ supabase, getMaestro: () => maestro, tipoProvedor, userId: usuario.id }) : null;
   const fluxo = criarFluxo(supabase, usuario.id, { observador, autorizarAtendimento: allana?.autorizarAtendimento });
   const identidadeInterna = criarIsolamentoWhatsApp({ supabase, userId: usuario.id, aliases: process.env.VEZ_WHATSAPP_IDENTIDADES_INTERNAS });
   const desligarAllana = allana?.ligar();

@@ -31,6 +31,7 @@ import { valorConfiavel } from "./valores.js";
 import { REQUISITOS, ultimoRequisitoPerguntado } from "./requisitos.js";
 import { aceitouAAbordagem } from "./abordagem.js";
 import { classificarNumeroIsoladoContextual } from "./numeros.js";
+import { interpretarIntencaoContextual, classificarFinalidadePergunta } from "./conversacional/interpretador_contextual.js";
 
 function simplificar(texto) {
   return String(texto ?? "")
@@ -84,22 +85,29 @@ export function interpretarMensagemCurtaContextual(mensagem, memoria = null, con
     };
   }
 
-  // 3. Recusa curta/contextual ao último requisito solicitado ("Não", "Não vou mandar", "Prefiro não enviar")
-  const ehRecusaCurta =
-    /^(?:nao|n[aã]o|nao\s+quero|nao\s+vou|nao\s+tenho|nao\s+vou\s+mandar|nao\s+quero\s+mandar|prefiro\s+nao(?:\s+mandar|\s+enviar)?|nao\s+mando|nao\s+envio)$/i.test(
-      limpo
-    );
+  // 3. Fonte única de verdade para interpretação contextual de mensagens curtas
+  const unificado = interpretarIntencaoContextual({
+    texto: bruto,
+    ultimaPergunta: ultimaPerguntaAgente || "",
+    finalidadeUltimaPergunta:
+      memoria?.ultima_pergunta_finalidade ??
+      memoria?.perguntado?._ultima_pergunta_finalidade ??
+      classificarFinalidadePergunta(ultimaPerguntaAgente || ""),
+    estado: conversa,
+    memoria,
+  });
 
-  if (ehRecusaCurta && (ultimoReq || ultimaPerguntaAgente)) {
+  if (unificado.intencao === "recusa_contextual") {
     return {
       tipo: "recusa_contextual",
       chaveRecusada: ultimoReq || "geral",
       rotuloRecusado: ultimoReq ? REQUISITOS[ultimoReq]?.rotulo : "documento solicitado",
       ultimaPerguntaAgente,
+      finalidadeEsperada: unificado.finalidadeEsperada,
     };
   }
 
-  // 4. Aceite contextual ou afirmativa ("Sim", "Pode mandar", "Quero", "Claro", "Bora")
+  // Aceite contextual unificado: nunca retorna aceite genérico sem finalidade quando há pergunta identificada
   const jaTemPropostaOuFechamento =
     Boolean(memoria?.simulacao?.valor || memoria?.simulacao?.parcela || memoria?.simulacao?.expiraEm) ||
     [
@@ -113,17 +121,32 @@ export function interpretarMensagemCurtaContextual(mensagem, memoria = null, con
     ].includes(conversa?.etapa);
 
   if (aceitouAAbordagem(bruto)) {
-    // Quando já existe proposta ou simulação, 'Sim' refere-se ao fechamento da proposta,
-    // e não deve ser desviado para o aceite inicial de abordagem.
-    if (jaTemPropostaOuFechamento) {
+    if (jaTemPropostaOuFechamento && !unificado.finalidadeAtendida) {
       return null;
     }
-    return {
-      tipo: "aceite_contextual",
-      emProposta: false,
-      ultimoRequisito: ultimoReq,
-      ultimaPerguntaAgente,
-    };
+    if (
+      [
+        "identidade_confirmada",
+        "explicacao_permitida",
+        "confirmar_finalidade_antes_de_simular",
+        "autorizacao_simulacao",
+        "alternativa_confirmada",
+        "uso_margem_confirmado",
+        "lista_documental_autorizada",
+        "entendimento_confirmado",
+        "confirmacao_envio_documento",
+        "condicoes_confirmadas",
+        "confirmacao_sem_pergunta_clara",
+      ].includes(unificado.intencao)
+    ) {
+      return {
+        ...unificado,
+        tipo: unificado.intencao,
+        emProposta: jaTemPropostaOuFechamento,
+        ultimoRequisito: ultimoReq,
+        ultimaPerguntaAgente,
+      };
+    }
   }
 
   // 5. Número isolado contextual (Missão 02.6)

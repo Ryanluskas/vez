@@ -329,6 +329,7 @@ export function criarClienteEvolution({
       instancia,
       grupoJid,
       textoPedido,
+      operacaoEnvio = null,
     } = {}) {
       const inst = nomeInstancia || instancia;
       if (!inst) {
@@ -347,6 +348,9 @@ export function criarClienteEvolution({
       const validado = montarPedidoAllana({ nome, cpf, cidade });
       if (!validado || validado !== limpo) {
         throw new Error("Pedido de simulação recusado: formato ou CPF inválido.");
+      }
+      if (process.env.VEZ_EXIGIR_BARREIRA_ALLANA === "1" && !operacaoEnvio) {
+        throw new Error("Bloqueado: operacaoEnvio obrigatória para envio de simulação ao grupo.");
       }
 
       const res = await requisicao(`/message/sendText/${encodeURIComponent(inst)}`, {

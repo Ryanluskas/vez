@@ -1,11 +1,11 @@
 import { simplificar } from "../extrair.js";
 
-const IDENTIDADE = "Você está falando com o atendimento do Ryan, consultor financeiro aqui da Capital Cred. :) Posso te explicar o motivo do contato?";
-const JA_APRESENTADO = "Você está falando com o atendimento do Ryan, da Capital Cred. Se preferir falar direto com ele, é só avisar.";
+const IDENTIDADE = "Aqui é o atendimento automatizado do Ryan, da Capital Cred. Tudo bem? :) Posso te explicar o motivo do contato?";
+const JA_APRESENTADO = "É o atendimento automatizado do Ryan, da Capital Cred. Se preferir falar direto com ele, é só avisar.";
 const IDENTIFICACOES = [
   JA_APRESENTADO,
-  "Aqui é o atendimento do Ryan, consultor financeiro da Capital Cred.",
-  "É o atendimento do Ryan aqui na Capital Cred. Quando quiser falar direto com ele, me avisa.",
+  "Aqui é o atendimento automatizado do Ryan, da Capital Cred. Quando quiser falar direto com ele, me avisa.",
+  "Atendimento automatizado do Ryan na Capital Cred. Se preferir falar diretamente com ele, é só me dizer.",
 ];
 
 export function respostaBreve(texto, contexto) {

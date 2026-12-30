@@ -33,13 +33,23 @@ test("Inteligência Conversacional: mensagens afirmativas e aceites são classif
   }
 });
 
-test("Inteligência Conversacional: interpretarMensagemCurtaContextual identifica aceite de abordagem", () => {
-  const res = interpretarMensagemCurtaContextual("sim", { abordagem: true });
-  assert.ok(res, "Deveria retornar contexto");
-  assert.equal(res.tipo, "aceite_contextual");
+test("Inteligência Conversacional: interpretarMensagemCurtaContextual exige pergunta explícita para autorizar", () => {
+  // Sem pergunta explícita entregue antes, "sim" não pode autorizar nada silenciosamente (V2)
+  const semPergunta = interpretarMensagemCurtaContextual("sim", { abordagem: true });
+  assert.ok(semPergunta, "Deveria retornar contexto");
+  assert.equal(semPergunta.tipo, "confirmacao_sem_pergunta_clara");
 
-  const res2 = interpretarMensagemCurtaContextual("pode mandar", { abordagem: true });
-  assert.equal(res2.tipo, "aceite_contextual");
+  // Com pergunta explícita de simulação entregue antes, "pode mandar" autoriza simulação
+  const comSimulacao = interpretarMensagemCurtaContextual("pode mandar", {
+    ultima_pergunta_agente: "Posso te mandar a simulação?",
+  });
+  assert.equal(comSimulacao.tipo, "autorizacao_simulacao");
+
+  // Com pergunta de confirmação de identidade, "sim" só confirma identidade
+  const comIdentidade = interpretarMensagemCurtaContextual("sim", {
+    ultima_pergunta_agente: "Estou falando com a Maria mesmo?",
+  });
+  assert.equal(comIdentidade.tipo, "identidade_confirmada");
 });
 
 test("Inteligência Conversacional: memória permite retificação explícita de informações", async () => {

@@ -70,7 +70,7 @@ test("bloqueia áudio em respostas de identidade/robô, documentos, opt-out, inf
       rascunho: {
         categoria: "objecao",
         texto_sugerido:
-          "Aqui é do atendimento do Ryan na Capital Cred. Se preferir falar direto com o Ryan agora, é só me avisar que eu chamo ele aqui!",
+          "Aqui é o atendimento automatizado do Ryan, da Capital Cred. Se preferir falar direto com ele agora, é só me avisar!",
       },
       motivo: "resposta_identidade_automacao",
     },

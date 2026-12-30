@@ -1,6 +1,15 @@
 import { identificarReq, interpretarAllana, montarPedidoAllana, normalizarRotulo } from "../../../painel/lib/operacao/allana.mjs";
 import { REGRA_REFINANCIAMENTO } from "../../../painel/lib/operacao/financeiro.mjs";
 import { estaEmModoPiloto, telefoneAutorizadoNoPiloto } from "../piloto.js";
+import {
+  ESTADOS_ENVIO,
+  ORIGENS_MENSAGEM,
+  reservarIntencaoEnvio,
+  marcarOperacaoEnviando,
+  confirmarOperacaoEnvio,
+  registrarOperacaoResultadoIncerto,
+  registrarFalhaDefinitivaEnvio,
+} from "../persistencia_envios.js";
 import { log } from "../log.js";
 
 export function jidIdentidade(valor) {
@@ -65,6 +74,8 @@ export function criarRecepcaoAllana({
   getMaestro = () => null,
   tipoProvedor = "evolution",
   envioAutomatico = process.env.VEZ_ALLANA_ENVIO_AUTO === "1",
+  userId = null,
+  workerId = null,
 }) {
   async function chamar(nome, params) {
     const { data, error } = await supabase.rpc(nome, params);
@@ -89,9 +100,100 @@ export function criarRecepcaoAllana({
     });
   }
 
-  const despachandoOuEnviados = new Set();
   const bloqueadosPiloto = new Set();
+  const idWorker = workerId || process.env.VEZ_WORKER_ID || `allana_pid_${process.pid}`;
   let despachando = false;
+
+  async function tentarReservarNoBanco(pedido, correlationId) {
+    // 1. Caminho preferencial: RPC atômica PostgreSQL (Migration 32, FOR UPDATE SKIP LOCKED)
+    if (typeof supabase.rpc === "function") {
+      try {
+        const { data, error } = await supabase.rpc("allana_reservar_envio", {
+          p_request_id: pedido.request_id,
+          p_worker_id: idWorker,
+          p_correlation_id: correlationId,
+          p_lease_segundos: 60,
+        });
+        if (!error && data && typeof data === "object" && "permitido" in data) {
+          return { viaRpc: true, ...data };
+        }
+        // Fail-closed em qualquer erro real (só cai para ledger se RPC não existir ainda)
+        if (error && !["PGRST202", "42883"].includes(String(error.code || ""))) {
+          return { viaRpc: true, permitido: false, motivo: `erro_rpc_reserva:${error.code || error.message}` };
+        }
+      } catch (err) {
+        return { viaRpc: true, permitido: false, motivo: `excecao_rpc_reserva:${err.message}` };
+      }
+    }
+
+    // 2. Caminho persistente via operacoes_envio (UNIQUE user_id + chave_operacao)
+    const reserva = await reservarIntencaoEnvio({
+      supabase,
+      userId: userId || pedido.user_id || null,
+      workerId: idWorker,
+      tipoOrigem: "allana",
+      idOrigem: pedido.request_id,
+      idConversa: pedido.conversa_id,
+      idConexao: pedido.instancia_origem,
+      gateway: tipoProvedor,
+      destino: pedido.grupo_jid,
+      texto: String(pedido.texto_pedido ?? "").replace(/\r/g, "").trim(),
+      tipoMensagem: "simulacao_grupo",
+      origemAutoria: ORIGENS_MENSAGEM.ALLANA,
+      correlationId,
+    });
+    return { viaRpc: false, ...reserva };
+  }
+
+  async function atualizarEstadoDespacho(pedido, { viaRpc, workerToken, novoEstado, mensagemId = null, erroClasse = null, erroDetalhe = null, chaveOperacao = null }) {
+    if (viaRpc && typeof supabase.rpc === "function") {
+      try {
+        await supabase.rpc("allana_atualizar_despacho", {
+          p_request_id: pedido.request_id,
+          p_worker_id: workerToken || idWorker,
+          p_novo_estado: novoEstado,
+          p_mensagem_id: mensagemId,
+          p_erro_classe: erroClasse,
+          p_erro_detalhe: erroDetalhe,
+        });
+      } catch {}
+    }
+    try {
+      await supabase
+        .from("allana_solicitacoes")
+        .update({
+          estado_despacho: novoEstado,
+          ...(mensagemId ? { mensagem_solicitacao_id: mensagemId } : {}),
+          ...(erroClasse ? { despacho_erro_classe: erroClasse } : {}),
+          ...(erroDetalhe ? { despacho_erro_detalhe: erroDetalhe } : {}),
+        })
+        .eq("request_id", pedido.request_id);
+    } catch {}
+
+    if (chaveOperacao && !viaRpc) {
+      const uid = userId || pedido.user_id || null;
+      if (novoEstado === "enviando") {
+        await marcarOperacaoEnviando(supabase, { chaveOperacao, userId: uid, workerId: workerToken, tipoOrigem: "allana", idOrigem: pedido.request_id }).catch(() => {});
+      } else if (novoEstado === "confirmado") {
+        await confirmarOperacaoEnvio(supabase, {
+          chaveOperacao, userId: uid, workerId: workerToken, idMensagemExterno: mensagemId,
+          tipoOrigem: "allana", idOrigem: pedido.request_id, idConversa: pedido.conversa_id,
+          idConexao: pedido.instancia_origem, destino: pedido.grupo_jid, texto: pedido.texto_pedido,
+        }).catch(() => {});
+      } else if (novoEstado === "resultado_incerto" || novoEstado === "aguardando_revisao") {
+        await registrarOperacaoResultadoIncerto(supabase, {
+          chaveOperacao, userId: uid, idConversa: pedido.conversa_id, idConexao: pedido.instancia_origem,
+          gateway: tipoProvedor, tipoOrigem: "allana", idOrigem: pedido.request_id,
+          destino: pedido.grupo_jid, texto: pedido.texto_pedido, erro: erroDetalhe || erroClasse || "resultado_incerto",
+        }).catch(() => {});
+      } else if (novoEstado === "cancelado" || novoEstado === "falha_definitiva") {
+        await registrarFalhaDefinitivaEnvio(supabase, {
+          chaveOperacao, userId: uid, tipoOrigem: "allana", idOrigem: pedido.request_id,
+          motivo: erroDetalhe || erroClasse || novoEstado,
+        }).catch(() => {});
+      }
+    }
+  }
 
   async function despacharPendentes() {
     if (!envioAutomatico || despachando) return;
@@ -101,7 +203,7 @@ export function criarRecepcaoAllana({
     try {
       const { data: pendentes, error } = await supabase
         .from("allana_solicitacoes")
-        .select("request_id, cliente_id, conversa_id, instancia_origem, grupo_jid, texto_pedido, status, mensagem_solicitacao_id")
+        .select("request_id, user_id, cliente_id, conversa_id, instancia_origem, grupo_jid, texto_pedido, status, estado_despacho, mensagem_solicitacao_id")
         .eq("status", "aguardando_envio")
         .is("mensagem_solicitacao_id", null)
         .order("data_solicitacao", { ascending: true })
@@ -109,7 +211,9 @@ export function criarRecepcaoAllana({
       if (error || !pendentes?.length) return;
 
       for (const pedido of pendentes) {
-        if (despachandoOuEnviados.has(pedido.request_id)) continue;
+        if (pedido.estado_despacho && pedido.estado_despacho !== "aguardando_envio") {
+          continue;
+        }
 
         if (estaEmModoPiloto() && !telefoneAutorizadoNoPiloto(pedido.cliente_id)) {
           if (!bloqueadosPiloto.has(pedido.request_id)) {
@@ -119,15 +223,21 @@ export function criarRecepcaoAllana({
           continue;
         }
 
-        // Trava LGPD: nunca envia simulação de cliente em opt-out
-        const { data: conv } = await supabase
+        // Fail-closed: falha na leitura do opt_out ou conversa ausente BLOQUEIA o envio
+        const { data: conv, error: erroConv } = await supabase
           .from("conversas")
           .select("id, opt_out")
           .eq("id", pedido.conversa_id)
           .maybeSingle();
-        if (conv?.opt_out === true) {
-          log.info(`[Allana] Pedido ${pedido.request_id} ignorado: cliente em opt-out.`);
-          despachandoOuEnviados.add(pedido.request_id);
+        if (erroConv || !conv) {
+          log.alerta(`[Allana] Pedido ${pedido.request_id} bloqueado (fail-closed: falha ao consultar opt_out/conversa).`);
+          continue;
+        }
+        if (conv.opt_out === true) {
+          log.info(`[Allana] Pedido ${pedido.request_id} cancelado: cliente em opt-out.`);
+          await atualizarEstadoDespacho(pedido, {
+            viaRpc: false, novoEstado: "cancelado", erroClasse: "opt_out_ativo", erroDetalhe: "Cliente em opt-out.",
+          });
           continue;
         }
 
@@ -139,12 +249,33 @@ export function criarRecepcaoAllana({
           montarPedidoAllana({ nome: linhas[0], cpf: linhas[1], cidade: linhas[2] }) === limpo;
         if (!pedidoValido) {
           log.alerta(`[Allana] Pedido ${pedido.request_id} bloqueado: texto não corresponde a pedido válido de 3 linhas.`);
-          despachandoOuEnviados.add(pedido.request_id);
+          await atualizarEstadoDespacho(pedido, {
+            viaRpc: false, novoEstado: "falha_definitiva", erroClasse: "payload_invalido", erroDetalhe: "Pedido não possui 3 linhas válidas.",
+          });
           continue;
         }
 
-        // Reserva local antes do envio para impedir reenvio cego em falha de persistência
-        despachandoOuEnviados.add(pedido.request_id);
+        // Reserva atômica persistente no banco ANTES de qualquer envio ao gateway
+        const corrId = `allana_${String(pedido.request_id).slice(0, 8)}_${Date.now()}`;
+        let reserva;
+        try {
+          reserva = await tentarReservarNoBanco(pedido, corrId);
+        } catch (errRes) {
+          log.alerta(`[Allana] Reserva persistente falhou (fail-closed) para ${pedido.request_id}: ${errRes.message}`);
+          continue;
+        }
+
+        if (!reserva?.permitido) {
+          continue;
+        }
+
+        const chaveOperacao = reserva.chave_operacao || reserva.chaveOperacao || `allana:${pedido.request_id}`;
+        const workerToken = reserva.worker_id || reserva.workerId || idWorker;
+
+        await atualizarEstadoDespacho(pedido, {
+          viaRpc: Boolean(reserva.viaRpc), workerToken, novoEstado: "enviando", chaveOperacao,
+        });
+
         let envio;
         try {
           envio = await maestro.enviarPedidoSimulacaoGrupo(pedido.instancia_origem, {
@@ -152,26 +283,54 @@ export function criarRecepcaoAllana({
             textoPedido: limpo,
           });
         } catch (err) {
-          log.alerta(`[Allana] Falha ao enviar pedido ${pedido.request_id} ao grupo (retido contra duplicidade): ${err.message}`);
+          log.alerta(`[Allana] Falha ao enviar pedido ${pedido.request_id} (resultado_incerto persistido): ${err.message}`);
+          await atualizarEstadoDespacho(pedido, {
+            viaRpc: Boolean(reserva.viaRpc), workerToken, novoEstado: "resultado_incerto",
+            erroClasse: "excecao_gateway", erroDetalhe: err.message, chaveOperacao,
+          });
           continue;
         }
 
         if (!envio?.ok || !envio?.keyId) {
-          log.alerta(`[Allana] Envio sem keyId para pedido ${pedido.request_id} (${envio?.erro || "resposta incompleta"}); retido contra duplicidade.`);
+          const ehDefinitivo = /\b(?:400|401|403|404|422)\b|não está conectada|invalido/i.test(String(envio?.erro || ""));
+          const novoEst = ehDefinitivo ? "falha_definitiva" : "resultado_incerto";
+          log.alerta(`[Allana] Envio sem keyId para pedido ${pedido.request_id} (${envio?.erro || "incompleto"}) -> ${novoEst}.`);
+          await atualizarEstadoDespacho(pedido, {
+            viaRpc: Boolean(reserva.viaRpc), workerToken, novoEstado: novoEst,
+            erroClasse: ehDefinitivo ? "falha_pre_envio" : "sem_key_id",
+            erroDetalhe: envio?.erro || "Resposta incompleta do gateway", chaveOperacao,
+          });
           continue;
         }
 
-        await chamar("allana_receber", {
-          p_instancia: envio.nomeInstancia,
-          p_provedor: tipoProvedor,
-          p_grupo: pedido.grupo_jid,
-          p_remetentes: [],
-          p_mensagem: envio.keyId,
-          p_citada: null,
-          p_texto: limpo,
-          p_req: null,
-          p_propria: true,
-          p_imagem: false,
+        try {
+          await chamar("allana_receber", {
+            p_instancia: envio.nomeInstancia,
+            p_provedor: tipoProvedor,
+            p_grupo: pedido.grupo_jid,
+            p_remetentes: [],
+            p_mensagem: envio.keyId,
+            p_citada: null,
+            p_texto: limpo,
+            p_req: null,
+            p_propria: true,
+            p_imagem: false,
+          });
+        } catch (errRec) {
+          // Mensagem já saiu do gateway com keyId, mas confirmação em allana_receber falhou:
+          // mantém como enviado/resultado_incerto (NUNCA reenvia!)
+          log.alerta(`[Allana] Enviado (${envio.keyId}), mas allana_receber falhou -> resultado_incerto: ${errRec.message}`);
+          await atualizarEstadoDespacho(pedido, {
+            viaRpc: Boolean(reserva.viaRpc), workerToken, novoEstado: "resultado_incerto",
+            mensagemId: envio.keyId, erroClasse: "falha_pos_envio_receber",
+            erroDetalhe: errRec.message, chaveOperacao,
+          });
+          continue;
+        }
+
+        await atualizarEstadoDespacho(pedido, {
+          viaRpc: Boolean(reserva.viaRpc), workerToken, novoEstado: "confirmado",
+          mensagemId: envio.keyId, chaveOperacao,
         });
         log.destaque(`[Allana] Pedido ${pedido.request_id} enviado ao grupo ${pedido.grupo_jid} (keyId=${envio.keyId}).`);
       }
@@ -226,7 +385,8 @@ export function criarIsolamentoWhatsApp({ supabase, userId, aliases = "" }) {
     if (candidatos.some((jid) => conhecidos.has(jid))) return true;
     const { data, error } = await supabase.from("conexoes").select("telefone, ativa").eq("user_id", userId);
     if (error) throw new Error("Não foi possível verificar as identidades internas do WhatsApp");
-    const proprios = new Set((data ?? []).filter((item) => item.ativa !== false).map((item) => jidIdentidade(item.telefone)).filter(Boolean));
+    // Todos os números internos cadastrados (mesmo pausados/inativos) são isolados para evitar autorrespostas.
+    const proprios = new Set((data ?? []).map((item) => jidIdentidade(item.telefone)).filter(Boolean));
     return candidatos.some((jid) => proprios.has(jid));
   };
 }

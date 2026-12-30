@@ -34,14 +34,17 @@ async function lerJson<T>(nomeArquivo: string): Promise<T | null> {
 }
 
 export default async function PaginaLaboratorio() {
-  const [baseline, deterministico, iaReal, biblioteca] = await Promise.all([
+  const [baseline, deterministicoM4, deterministico, iaRealM4, iaReal, biblioteca] = await Promise.all([
     lerJson<DadosLab>("resultado_100_conversas.json"),
+    lerJson<DadosLab>("missao_04_deterministico.json"),
     lerJson<DadosLab>("ultimo_resultado.json"),
+    lerJson<DadosLab>("missao_04_ia_real.json"),
     lerJson<DadosLab>("ultimo_resultado_ia_real.json"),
     lerJson<AvaliacaoHumanaItem[]>("exemplos_revisados.json"),
   ]);
 
-  const principal = deterministico ?? baseline;
+  const principal = deterministicoM4 ?? deterministico ?? baseline;
+  const iaFinal = iaRealM4 ?? iaReal;
 
   return (
     <div className="w-full max-w-[1440px] px-6 py-6 sm:px-8 space-y-6 select-none">
@@ -73,7 +76,7 @@ export default async function PaginaLaboratorio() {
       {principal ? (
         <LaboratorioCliente
           dadosDeterministico={principal}
-          dadosIaReal={iaReal}
+          dadosIaReal={iaFinal}
           dadosBaseline={baseline}
           bibliotecaInicial={Array.isArray(biblioteca) ? biblioteca : []}
         />

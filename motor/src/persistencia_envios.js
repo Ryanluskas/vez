@@ -36,10 +36,25 @@ export const ESTADOS_ENVIO = Object.freeze({
   PENDENTE: "pendente",
   RESERVADO: "reservado",
   ENVIANDO: "enviando",
+  ENVIADO: "enviado",
   CONFIRMADO: "confirmado",
   RESULTADO_INCERTO: "resultado_incerto",
   FALHOU_DEFINITIVAMENTE: "falhou_definitivamente",
+  CANCELADO: "cancelado",
+  AGUARDANDO_REVISAO: "aguardando_revisao",
   RECONCILIADO: "reconciliado",
+});
+
+export const ORIGENS_MENSAGEM = Object.freeze({
+  RYAN_HUMANO: "RYAN_HUMANO",
+  VEZ_AUTOMATICO: "VEZ_AUTOMATICO",
+  VEZ_APROVADO: "VEZ_APROVADO",
+  BOT_MASTER: "BOT_MASTER",
+  ALLANA: "ALLANA",
+  CLIENTE: "CLIENTE",
+  OUTRO_NUMERO_INTERNO: "OUTRO_NUMERO_INTERNO",
+  EVENTO_DE_SISTEMA: "EVENTO_DE_SISTEMA",
+  DESCONHECIDO: "DESCONHECIDO",
 });
 
 export const ESTADOS_ENVIO_VALIDOS = new Set(Object.values(ESTADOS_ENVIO));
@@ -47,9 +62,12 @@ export const ESTADOS_ENVIO_VALIDOS = new Set(Object.values(ESTADOS_ENVIO));
 export const ESTADOS_BLOQUEANTES_REENVIO = new Set([
   ESTADOS_ENVIO.RESERVADO,
   ESTADOS_ENVIO.ENVIANDO,
+  ESTADOS_ENVIO.ENVIADO,
   ESTADOS_ENVIO.CONFIRMADO,
   ESTADOS_ENVIO.RESULTADO_INCERTO,
   ESTADOS_ENVIO.FALHOU_DEFINITIVAMENTE,
+  ESTADOS_ENVIO.CANCELADO,
+  ESTADOS_ENVIO.AGUARDANDO_REVISAO,
   ESTADOS_ENVIO.RECONCILIADO,
 ]);
 
@@ -90,7 +108,14 @@ export function gerarChaveOperacaoEnvio({
   destino = "",
   texto = "",
 }) {
-  if (idOrigem && (tipoOrigem === "rascunho" || tipoOrigem === "followup" || tipoOrigem === "dossie")) {
+  if (
+    idOrigem &&
+    (tipoOrigem === "rascunho" ||
+      tipoOrigem === "followup" ||
+      tipoOrigem === "dossie" ||
+      tipoOrigem === "allana" ||
+      tipoOrigem === "audio")
+  ) {
     return `${tipoOrigem}:${String(idOrigem).trim()}`;
   }
   const destNorm = normalizarDestinoEnvio(destino);
@@ -101,6 +126,7 @@ export function gerarChaveOperacaoEnvio({
 function tabelaOrigemPorTipo(tipoOrigem) {
   if (tipoOrigem === "rascunho") return "rascunhos";
   if (tipoOrigem === "followup") return "solicitacoes_followup";
+  if (tipoOrigem === "allana") return null;
   return null;
 }
 
@@ -280,6 +306,12 @@ export async function reservarIntencaoEnvio({
   estadoOrigemAtual = null,
   erroOrigemAtual = null,
   enviadoEmOrigem = null,
+  tipoMensagem = "texto",
+  origemAutoria = null,
+  idMensagemEntrada = null,
+  correlationId = null,
+  audioId = null,
+  finalidadeComercial = null,
 }) {
   const idWorker =
     workerId ||
@@ -609,12 +641,42 @@ export async function reservarIntencaoEnvio({
             atualizado_em: agora,
           };
 
-          const resInsert = await executarComFallbackJsonb((pl) => {
+          const payloadEnriquecido = {
+            ...payloadInsert,
+            tipo_mensagem: tipoMensagem,
+            origem_autoria:
+              origemAutoria ||
+              (tipoOrigem === "allana"
+                ? ORIGENS_MENSAGEM.ALLANA
+                : tipoOrigem === "followup"
+                  ? ORIGENS_MENSAGEM.VEZ_APROVADO
+                  : ORIGENS_MENSAGEM.VEZ_AUTOMATICO),
+            ...(idMensagemEntrada ? { id_mensagem_entrada: String(idMensagemEntrada) } : {}),
+            ...(correlationId ? { correlation_id: String(correlationId) } : {}),
+            ...(audioId ? { audio_id: String(audioId) } : {}),
+            ...(finalidadeComercial ? { finalidade_comercial: String(finalidadeComercial) } : {}),
+          };
+
+          let resInsert = await executarComFallbackJsonb((pl) => {
             const q = tabelaOp.insert(pl);
             return typeof q?.select === "function"
               ? q.select("id, estado, worker_id, tentativas")
               : q;
-          }, payloadInsert);
+          }, payloadEnriquecido);
+
+          // Compatibilidade pré-Migration 32: se coluna estendida não existir (PGRST204/42703),
+          // re-insere com schema base sem perder a proteção de unicidade.
+          if (
+            resInsert?.error &&
+            ["PGRST204", "42703"].includes(String(resInsert.error.code || ""))
+          ) {
+            resInsert = await executarComFallbackJsonb((pl) => {
+              const q = tabelaOp.insert(pl);
+              return typeof q?.select === "function"
+                ? q.select("id, estado, worker_id, tentativas")
+                : q;
+            }, payloadInsert);
+          }
 
           if (resInsert?.error) {
             if (String(resInsert.error.code) === "23505") {

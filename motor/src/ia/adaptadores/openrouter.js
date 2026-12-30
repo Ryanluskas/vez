@@ -11,6 +11,8 @@ import { ProvedorIA } from "../base.js";
   ============================================================================
 */
 
+export const OPENROUTER_MODELO_GRATUITO_PADRAO = "nvidia/nemotron-3.5-lightning:free";
+
 export class OpenRouterAdaptador extends ProvedorIA {
   constructor({
     apiKey = process.env.OPENROUTER_API_KEY,

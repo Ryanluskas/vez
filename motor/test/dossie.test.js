@@ -124,12 +124,13 @@ test("montarTextoCorrentistaSantander aplica divisão determinística da Capital
     parcelaAtual: 850,
   });
 
-  assert.ok(texto1.includes("VEZ-2026-000154"));
+  assert.ok(texto1.includes("TEXTO CORRENTISTA"));
   assert.ok(texto1.includes("SEBASTIÃO DIAS"));
-  assert.ok(texto1.includes("R$ 3.600,00 (60%)"));
-  assert.ok(texto1.includes("R$ 2.400,00 (40%)"));
-  assert.ok(texto1.includes("TAXA DA PROPOSTA: A CONFIRMAR"));
-  assert.ok(texto1.includes("PRAZO REFIN: A CONFIRMAR"));
+  assert.ok(texto1.includes("Total: R$ 6.000,00"));
+  assert.ok(texto1.includes("Para o Cliente: R$ 3.600,00"));
+  assert.ok(texto1.includes("PS: R$ 2.400,00"));
+  assert.ok(texto1.includes("- USAR R$ 0,00 DE MARGEM"));
+  assert.ok(texto1.includes("*Prefeitura de"));
 
   // A mesma regra vale para valores maiores
   const texto2 = montarTextoCorrentistaSantander({
@@ -137,7 +138,8 @@ test("montarTextoCorrentistaSantander aplica divisão determinística da Capital
     dados: { nome: "LÚCIA MARTINS" },
     valorReducao: 10000,
   });
-  assert.ok(texto2.includes("R$ 6.000,00 (60%)"));
+  assert.ok(texto2.includes("Para o Cliente: R$ 6.000,00"));
+  assert.ok(texto2.includes("PS: R$ 4.000,00"));
 });
 
 test("aprovação estrita bloqueia envio ao grupo sem autorização humana expressa", async () => {

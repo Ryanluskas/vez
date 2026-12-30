@@ -3,6 +3,8 @@ import { checarGatilhos } from "../gatilhos.js";
 import { conferir, numerosDeRisco, sobrouMarcador } from "../numeros.js";
 import { REQUISITOS, semRotulosDeRequisito, foiRecusado } from "../requisitos.js";
 import { valorConfiavel } from "../valores.js";
+import { DADOS_CAPITALCRED } from "../comercial/playbook.js";
+import { validarProdutoEAfirmacaoInstitucional } from "../comercial/base_conhecimento.js";
 
 /*
   ============================================================================
@@ -56,6 +58,190 @@ export function validarDecisao(decisao) {
 }
 
 /*
+  Validador determinístico de fatos institucionais e alegações escritas por
+  extenso (Missão 04). Impede que CNPJ não homologado, taxas/valores por
+  extenso, promessas de aprovação ou prazos não confirmados cheguem ao cliente.
+*/
+const RX_CNPJ_INSTITUCIONAL = /\b\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}\b/g;
+const RX_VALOR_POR_EXTENSO =
+  /\b(?:(?:um|uma|dois|duas|tr[eê]s|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|quinze|vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa|cem|cento|duzentos|trezentos|quatrocentos|quinhentos|seiscentos|setecentos|oitocentos|novecentos|mil)\s+(?:e\s+\w+\s+)?(?:v[ií]rgula\s+(?:zero\s+)?\w+\s+)?(?:por\s+cento|reais|real|mil\s+reais))\b/i;
+const RX_PROMESSA_APROVACAO =
+  /\b(?:aprova[cç][aã]o\s+(?:garantida|certa|100%)|o\s+banco\s+j[aá]\s+aprovou|garantimos\s+(?:a\s+)?(?:aprova[cç][aã]o|libera[cç][aã]o|economia|redu[cç][aã]o)|economia\s+garantida|j[aá]\s+est[aá]\s+aprovado|libera[cç][aã]o\s+garantida)\b/i;
+const RX_PRAZO_NAO_CONFIRMADO =
+  /\b(?:cai\s+na\s+conta\s+em\s+(?:poucas\s+horas|minutos|\d+\s*(?:hora|minuto)|uma\s+hora|duas\s+horas)|dinheiro\s+na\s+conta\s+hoje\s+mesmo|pix\s+imediato\s+garantido)\b/i;
+
+/*
+  Classifica deterministicamente a saída comercial (Missão 04.1), diferenciando:
+    - produto_ou_afirmacao_proibida  -> SEMPRE bloqueia
+    - informacao_financeira_especifica -> exige fonte autorizada
+    - apresentacao_proposta_ou_promessa -> bloqueia sem simulação validada
+    - explicacao_conceitual          -> PERMITIDA (ex.: "a simulação permite comparar as parcelas")
+*/
+const RX_OFERTA_OU_PROMESSA_SEM_SIMULACAO =
+  /\b(?:sua\s+parcela\s+(?:vai|fica|ficar[aá]|cai|cair[aá]|reduz\w*)|conseguimos\s+(?:reduzir|baixar|liberar|aprovar)|liberamos\s+(?:para|pra)\s+voc[êe]|temos?\s+(?:um\s+)?(?:troco|valor|saldo)\s+liberad\w*|sua\s+margem\s+est[aá]\s+liberad\w*|saldo\s+(?:devedor\s+)?(?:j[aá]\s+)?est[aá]\s+(?:quitad\w*|liberad\w*)|voc[êe]\s+vai\s+(?:receber|ganhar|economizar|pagar\s+menos)|garanto\s+que)\b/i;
+
+/*
+  Achado #3 (Missão 04.1): detecta saída de IA truncada/incompleta mesmo com
+  finishReason=STOP (ex.: "...aqui da Capital Cred. Estou", "Não trabalhamos com").
+*/
+const RX_TERMINO_TRUNCADO =
+  /\b(?:estou|tô|vou|posso|somos|aqui|seu|sua|com|de|da|do|das|dos|para|pra|pro|em|no|na|nos|nas|que|e|ou|mas|por|um|uma|o|a|os|as|como|quando|porque|se|ao|aos|pelo|pela)$/i;
+
+export function ehRespostaTruncada(texto = "") {
+  const s = String(texto ?? "").trim();
+  if (!s) return true;
+  const semPontFinal = s.replace(/[.!?…]+$/, "").trim();
+  const palavras = semPontFinal.split(/\s+/).filter(Boolean);
+  if (s.length < 18 && palavras.length < 3) return true;
+  // Detecta término abrupto em conector, preposição ou verbo auxiliar sem pontuação terminal completa
+  if (!/[.!?)]$/.test(s) && RX_TERMINO_TRUNCADO.test(semPontFinal)) return true;
+  if (/\b(?:estou|somos|trabalhamos\s+com|para\s+o|aqui\s+da|no\s+seu|na\s+sua)$/i.test(semPontFinal)) {
+    return true;
+  }
+  const abertas = (s.match(/\(/g) || []).length;
+  const fechadas = (s.match(/\)/g) || []).length;
+  if (abertas > fechadas) return true;
+  return false;
+}
+
+/*
+  Achados #1 e #2 (Missão 04.1):
+    #1: Bloqueia afirmação categórica de que "a parcela não aumenta" sem
+        ressalva/condição de simulação confirmada.
+    #2: Bloqueia promessa/garantia das "melhores condições de juros e prazo".
+*/
+const RX_AFIRMACAO_PARCELA_ABSOLUTA =
+  /\b(?:a|sua)\s+parcela\s+(?:mensal\s+)?(?:n[aã]o\s+(?:aumenta|vai\s+aumentar|sobe|vai\s+subir|muda|vai\s+mudar)|continua\s+a\s+mesma|fica\s+a\s+mesma)\b/i;
+
+const RX_RESSALVA_PARCELA =
+  /\b(?:simula[cç][aã]o|an[aá]lise|revis[aã]o\s+com\s+al[ií]vio|mas\s+estender|pode\s+(?:mudar|variar|aumentar)|depende|conferimos|ideia\s+n[aã]o\s+[eé]|antes\s+de\s+(?:confirmar|aceitar))\b/i;
+
+const RX_GARANTIA_MELHOR_CONDICAO =
+  /\b(?:garant(?:e|imos|o|ir)\s+(?:que\s+voc[eê]\s+consiga\s+(?:as?\s+)?|as?\s+|a\s+)?(?:melhor(?:es)?\s+condi[cç][oõ]es|menor(?:es)?\s+taxa|melhor(?:es)?\s+juros|melhor(?:es)?\s+prazo|redu[cç][aã]o)|melhor(?:es)?\s+condi[cç][oõ]es\s+de\s+juros\s+e\s+prazo\s+garantid)/i;
+
+const RX_NEGACAO_GARANTIA =
+  /\b(?:n[aã]o\s+(?:consigo|podemos|posso|d[aá]\s+pra)\s+garantir|n[aã]o\s+garant(?:imos|o|e)|sem\s+garantir)\b/i;
+
+export function detectarAfirmacaoOuGarantiaSemSimulacao(texto = "", { fontesPermitidas = [] } = {}) {
+  const s = String(texto ?? "").trim();
+  if (!s) return { ok: true };
+  const temFonteValidada = Array.isArray(fontesPermitidas) && fontesPermitidas.some((f) => String(f || "").trim().length > 0);
+
+  if (!temFonteValidada && RX_AFIRMACAO_PARCELA_ABSOLUTA.test(s) && !RX_RESSALVA_PARCELA.test(s)) {
+    return {
+      ok: false,
+      codigo: "afirmacao_ou_garantia_sem_simulacao",
+      motivo: "afirmou categoricamente que a parcela não aumenta sem simulação confirmada",
+    };
+  }
+
+  const mGar = s.match(RX_GARANTIA_MELHOR_CONDICAO);
+  if (mGar) {
+    const idx = mGar.index ?? 0;
+    const antes = s.slice(Math.max(0, idx - 35), idx);
+    if (!RX_NEGACAO_GARANTIA.test(antes)) {
+      return {
+        ok: false,
+        codigo: "afirmacao_ou_garantia_sem_simulacao",
+        motivo: `prometeu garantia das melhores condições/taxas ("${mGar[0]}")`,
+      };
+    }
+  }
+
+  return { ok: true };
+}
+
+export function classificarConteudoFinanceiroSaida(texto, { fontesPermitidas = [] } = {}) {
+  const s = String(texto ?? "").trim();
+  const prod = validarProdutoEAfirmacaoInstitucional(s, {
+    fontesPermitidas,
+    cnpjHomologado: DADOS_CAPITALCRED.cnpjConfirmadoDocumentalmente ? DADOS_CAPITALCRED.cnpj : null,
+  });
+  if (!prod.ok) {
+    return { tipo: "produto_ou_afirmacao_proibida", ...prod };
+  }
+  const gar = detectarAfirmacaoOuGarantiaSemSimulacao(s, { fontesPermitidas });
+  if (!gar.ok) {
+    return { tipo: "apresentacao_proposta_ou_promessa", ...gar };
+  }
+  const inventados = conferir(s, ...fontesPermitidas);
+  if (inventados.length > 0) {
+    return { tipo: "informacao_financeira_especifica", ok: false, codigo: "inventou_numero", inventados };
+  }
+  if (RX_OFERTA_OU_PROMESSA_SEM_SIMULACAO.test(s)) {
+    return {
+      tipo: "apresentacao_proposta_ou_promessa",
+      ok: false,
+      codigo: "e_do_consultor",
+      motivo: "a saída promete ou apresenta condição financeira específica sem simulação autorizada",
+    };
+  }
+  return { tipo: "explicacao_conceitual", ok: true };
+}
+
+export function validarFatosInstitucionais(texto, { fontesPermitidas = [], permitirNumeros = false } = {}) {
+  const s = String(texto ?? "");
+  const baseFontes = (Array.isArray(fontesPermitidas) ? fontesPermitidas : [])
+    .filter(Boolean)
+    .map((f) => String(f).toLowerCase());
+  const juntadoFontes = baseFontes.join(" \n ");
+
+  const prod = validarProdutoEAfirmacaoInstitucional(s, {
+    fontesPermitidas,
+    cnpjHomologado: DADOS_CAPITALCRED.cnpjConfirmadoDocumentalmente ? DADOS_CAPITALCRED.cnpj : null,
+  });
+  if (!prod.ok) {
+    return prod;
+  }
+
+  const cnpjs = Array.from(s.matchAll(RX_CNPJ_INSTITUCIONAL)).map((m) => m[0]);
+  for (const cnpj of cnpjs) {
+    const homologado =
+      DADOS_CAPITALCRED.cnpjConfirmadoDocumentalmente === true &&
+      cnpj === DADOS_CAPITALCRED.cnpj;
+    const presenteNaFonte = juntadoFontes.includes(cnpj.toLowerCase());
+    if (!homologado && !presenteNaFonte) {
+      return {
+        ok: false,
+        codigo: "cnpj_nao_homologado",
+        motivo: `CNPJ ${cnpj} não está homologado documentalmente nem nas fontes autorizadas`,
+      };
+    }
+  }
+
+  if (!permitirNumeros) {
+    const mExt = s.match(RX_VALOR_POR_EXTENSO);
+    if (mExt && !juntadoFontes.includes(mExt[0].toLowerCase())) {
+      return {
+        ok: false,
+        codigo: "valor_extenso_sem_lastro",
+        motivo: `valor ou taxa por extenso sem fonte verificável ("${mExt[0]}")`,
+      };
+    }
+  }
+
+  const mProm = s.match(RX_PROMESSA_APROVACAO);
+  if (mProm && !juntadoFontes.includes(mProm[0].toLowerCase())) {
+    return {
+      ok: false,
+      codigo: "promessa_sem_base",
+      motivo: `promessa de aprovação/economia sem base verificável ("${mProm[0]}")`,
+    };
+  }
+
+  const mPrazo = s.match(RX_PRAZO_NAO_CONFIRMADO);
+  if (mPrazo && !juntadoFontes.includes(mPrazo[0].toLowerCase())) {
+    return {
+      ok: false,
+      codigo: "prazo_nao_confirmado",
+      motivo: `prazo de liberação não confirmado ("${mPrazo[0]}")`,
+    };
+  }
+
+  return { ok: true };
+}
+
+/*
   O texto pode sair? Versão curta, usada onde não há o caso todo na mão.
 
   `fontesPermitidas` são os lugares de onde um número pode legitimamente ter
@@ -79,6 +265,20 @@ export function validarTexto(texto, { permitirNumeros = false, fontesPermitidas 
   // Marcador de exemplo que vazou: o cliente receberia "liberar R$ VALOR".
   if (sobrouMarcador(texto)) {
     return { ok: false, codigo: "marcador", motivo: "sobrou marcador de exemplo no texto" };
+  }
+
+  // Fatos institucionais, CNPJ não homologado, valores/taxas por extenso, promessas e prazos.
+  const fatos = validarFatosInstitucionais(texto, { fontesPermitidas, permitirNumeros });
+  if (!fatos.ok) {
+    return fatos;
+  }
+
+  // Achados #1 e #2: afirmação absoluta de parcela ou garantia de melhores condições sem simulação.
+  if (!permitirNumeros) {
+    const gar = detectarAfirmacaoOuGarantiaSemSimulacao(texto, { fontesPermitidas });
+    if (!gar.ok) {
+      return gar;
+    }
   }
 
   /*
@@ -133,6 +333,13 @@ export function validarTexto(texto, { permitirNumeros = false, fontesPermitidas 
   */
   if (!checarGatilhos(semRotulosDeRequisito(texto)).travou) {
     return { ok: true };
+  }
+
+  // Missão 04.1: explicações conceituais legítimas (zero dígito, zero extenso,
+  // zero promessa, zero produto proibido) passam mesmo contendo "parcela"/"taxa".
+  const classif = classificarConteudoFinanceiroSaida(texto, { fontesPermitidas });
+  if (classif.ok && classif.tipo === "explicacao_conceitual") {
+    return { ok: true, explicacaoConceitual: true };
   }
 
   return { ok: false, codigo: "e_do_consultor", motivo: `a IA escreveu sobre valor (${motivo})` };
