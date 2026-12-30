@@ -1,22 +1,25 @@
 import { simplificar } from "../extrair.js";
 
-const IDENTIDADE = "Sou o Vez, assistente virtual do Ryan, consultor financeiro da Capital Cred. Posso te explicar o motivo do contato?";
-const JA_APRESENTADO = "Sou o Vez, o assistente virtual da Capital Cred. O Ryan é o consultor responsável.";
-const IDENTIFICACOES = [JA_APRESENTADO, "Você está falando com o Vez, assistente virtual da Capital Cred.",
-  "Aqui é o Vez. Faço o atendimento virtual do Ryan, da Capital Cred."];
+const IDENTIDADE = "Você está falando com o atendimento do Ryan, consultor financeiro aqui da Capital Cred. :) Posso te explicar o motivo do contato?";
+const JA_APRESENTADO = "Você está falando com o atendimento do Ryan, da Capital Cred. Se preferir falar direto com ele, é só avisar.";
+const IDENTIFICACOES = [
+  JA_APRESENTADO,
+  "Aqui é o atendimento do Ryan, consultor financeiro da Capital Cred.",
+  "É o atendimento do Ryan aqui na Capital Cred. Quando quiser falar direto com ele, me avisa.",
+];
 
 export function respostaBreve(texto, contexto) {
   const frase = simplificar(texto).replace(/^[\s,.!?]+|[\s,.!?]+$/g, "").replace(/\s*[,.!?]+\s*/g, " ");
   const enviadas = (contexto ?? "").split("\n").filter((linha) => linha.startsWith("Você: ")).map((linha) => linha.slice(6));
-  const apresentou = enviadas.some((linha) => /sou o vez|assistente virtual do ryan/i.test(linha) || IDENTIFICACOES.includes(linha));
+  const apresentou = enviadas.some((linha) => /atendimento (?:automatizado )?do ryan/i.test(linha) || IDENTIFICACOES.includes(linha));
   if (/^(?:quem (?:e )?(?:voce|vc)|quem (?:esta|ta) falando|com quem (?:eu )?falo|(?:voce |vc )?e (?:robo|bot|ia|uma ia|um robo|uma pessoa|humano|humana)|(?:conversa|(?:to|estou) falando) com (?:um )?robo)$/.test(frase)) {
     const texto = !apresentou ? IDENTIDADE :
       IDENTIFICACOES.find((opcao) => !enviadas.includes(opcao)) ?? IDENTIFICACOES.find((opcao) => opcao !== enviadas.at(-1));
-    return { categoria: "informacao", texto, motivo: "Identificação do assistente." };
+    return { categoria: "informacao", texto, motivo: "Identificação do atendimento Ryan | CapitalCred." };
   }
   if (/^(?:qual (?:e )?a? ?empresa(?: e essa)?|de qual empresa(?: (?:voce|vc) e)?|(?:voce|vc) (?:e|fala) de qual empresa|qual (?:e )?o nome da empresa)$/.test(frase)) {
     const descricao = "É a Capital Cred. O Ryan é o consultor responsável.";
-    const texto = !apresentou ? "Somos da Capital Cred. Sou o Vez, assistente virtual do Ryan, nosso consultor financeiro." :
+    const texto = !apresentou ? "É a Capital Cred. Você está falando com o atendimento do Ryan, consultor financeiro." :
       enviadas.includes(descricao) ? "O atendimento é da Capital Cred." : descricao;
     return { categoria: "informacao", texto, motivo: "Identificação da empresa." };
   }

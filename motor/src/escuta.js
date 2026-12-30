@@ -5,6 +5,7 @@ import { EVENTOS, observadorMudo } from "./observar.js";
 import * as respostas from "./respostas.js";
 import { telefoneAutorizadoNoPiloto, ehModoPilotoObrigatorio } from "./piloto.js";
 import { validarIntegridadeFinanceiraParaAudio } from "./voz/hibrido.js";
+import { decidirCanalEnvio, atualizarEstadoCanal, normalizarModoVoz } from "./voz/politica_canal.js";
 import {
   ESTADOS_ENVIO,
   LEASE_OPERACAO_ENVIO_MS,
@@ -49,6 +50,10 @@ export function criarEscuta({
   // Rascunhos cujo envio terminou em timeout (resultadoIncerto) ficam em quarentena
   // para impedir reenvio automático cego a cada 2s até reconciliação.
   const rascunhosResultadoIncerto = new Set();
+  // Impede enviar dois áudios idênticos seguidos na mesma conversa.
+  const ultimoAudioPorConversa = new Map();
+  // Controla ritmo texto-primeiro (nunca 2 áudios seguidos, respeita cooldown/limite).
+  const estadoCanalPorConversa = new Map();
 
   async function comTrava(id, tarefa) {
     if (naMao.has(id)) return;
@@ -479,14 +484,57 @@ export function criarEscuta({
       workerId: reserva.workerId,
     };
 
-    const categoriasVozElegiveis = new Set(["saudacao", "objecao", "explicacao", "apresentacao"]);
     async function tentarSintetizarAudioParaWhatsapp() {
-      if (process.env.VEZ_VOZ_ATIVA !== "1") return null;
-      if (typeof whatsapp.sendAudio !== "function") return null;
-      if (!categoriasVozElegiveis.has(rascunho.categoria)) return null;
       const textoLimpo = String(rascunho.texto_sugerido || "").trim();
-      if (textoLimpo.length < 40) return null;
-      if (/\b(?:cpf|rg|cnh|contracheque|holerite|extrato\s+de\s+empr[eé]stimo)\b/i.test(textoLimpo)) {
+      const modoVoz = normalizarModoVoz(process.env.VEZ_VOZ_MODO);
+      const estadoCanal = estadoCanalPorConversa.get(conversa.id) ?? null;
+
+      // No modo somente_originais, nunca sintetiza IA; só libera se houver gravação humana do Ryan na biblioteca
+      let originalHumano = null;
+      const vozUrl = (process.env.VEZ_VOZ_URL || "http://127.0.0.1:8090").replace(/\/+$/, "");
+      if (modoVoz === "somente_originais" && process.env.VEZ_VOZ_ATIVA === "1") {
+        try {
+          const rBib = await fetch(`${vozUrl}/biblioteca?categoria=original`, {
+            signal: AbortSignal.timeout(4_000),
+          });
+          if (rBib.ok) {
+            const bib = await rBib.json();
+            const itens = Array.isArray(bib?.itens) ? bib.itens : [];
+            const chaveNorm = textoLimpo.toLowerCase().replace(/\s+/g, " ");
+            originalHumano =
+              itens.find(
+                (i) =>
+                  i.categoria === "original" &&
+                  i.status !== "rejeitado" &&
+                  String(i.texto || "").trim().toLowerCase().replace(/\s+/g, " ") === chaveNorm
+              ) || null;
+          }
+        } catch {}
+      }
+
+      const decisaoCanal = decidirCanalEnvio({
+        rascunho,
+        conversa,
+        estadoCanal,
+        modoVoz,
+        temOriginalConsultor: Boolean(originalHumano),
+      });
+
+      if (decisaoCanal.canal !== "audio") {
+        if (process.env.VEZ_VOZ_ATIVA === "1") {
+          log.info(`[Vez Voice] Texto escolhido (${decisaoCanal.motivo}) → ${conversa.nome ?? conversa.telefone}`);
+        }
+        return null;
+      }
+
+      if (typeof whatsapp.sendAudio !== "function") {
+        log.info(`[Vez Voice] Texto escolhido (provedor_sem_audio) → ${conversa.nome ?? conversa.telefone}`);
+        return null;
+      }
+
+      const chaveAudio = textoLimpo.toLowerCase().replace(/\s+/g, " ");
+      if (ultimoAudioPorConversa.get(conversa.id) === chaveAudio) {
+        log.info(`[Vez Voice] Texto escolhido (audio_identico_recente) → ${conversa.nome ?? conversa.telefone}`);
         return null;
       }
 
@@ -506,8 +554,34 @@ export function criarEscuta({
         return null;
       }
 
-      const vozUrl = (process.env.VEZ_VOZ_URL || "http://127.0.0.1:8090").replace(/\/+$/, "");
-      const vozId = process.env.GEMINI_TTS_VOICE_ID || "voice_jfk4m819bdln";
+      // Usa gravação real do Ryan se disponível
+      if (originalHumano) {
+        try {
+          let audioBase64 = null;
+          if (originalHumano.caminho_ogg && fs.existsSync(originalHumano.caminho_ogg)) {
+            audioBase64 = fs.readFileSync(originalHumano.caminho_ogg).toString("base64");
+          } else if (originalHumano.url_ogg) {
+            const fullUrl = originalHumano.url_ogg.startsWith("http")
+              ? originalHumano.url_ogg
+              : `${vozUrl}${originalHumano.url_ogg.startsWith("/") ? "" : "/"}${originalHumano.url_ogg}`;
+            const rAudio = await fetch(fullUrl, { signal: AbortSignal.timeout(10_000) });
+            if (rAudio.ok) audioBase64 = Buffer.from(await rAudio.arrayBuffer()).toString("base64");
+          }
+          if (audioBase64) {
+            return {
+              audioBase64,
+              vozId: "original_ryan",
+              chaveAudio,
+              duracaoSeg: originalHumano.duracao_seg ?? null,
+              cacheHit: true,
+              formato: "ogg",
+            };
+          }
+        } catch {}
+        return null;
+      }
+
+      const vozId = process.env.GEMINI_TTS_VOICE_ID || "voice_5e26whak38o9";
       try {
         const rGen = await fetch(`${vozUrl}/gerar`, {
           method: "POST",
@@ -530,12 +604,25 @@ export function criarEscuta({
         const gen = await rGen.json();
         const item = gen?.item || gen;
         let audioBase64 = null;
-        if (item?.caminho_ogg) {
+        let formato = "ogg";
+        // Se EVOLUTION_AUDIO_SINGLE_PASS=wav, prefere WAV sem perda para a Evolution fazer encoding único
+        const prefereWav = process.env.EVOLUTION_AUDIO_SINGLE_PASS === "wav";
+        if (prefereWav && item?.caminho_wav) {
+          const absWav = path.isAbsolute(item.caminho_wav)
+            ? item.caminho_wav
+            : path.resolve(process.cwd(), "..", "voz", item.caminho_wav);
+          if (fs.existsSync(absWav)) {
+            audioBase64 = fs.readFileSync(absWav).toString("base64");
+            formato = "wav";
+          }
+        }
+        if (!audioBase64 && item?.caminho_ogg) {
           const absOgg = path.isAbsolute(item.caminho_ogg)
             ? item.caminho_ogg
             : path.resolve(process.cwd(), "..", "voz", item.caminho_ogg);
           if (fs.existsSync(absOgg)) {
             audioBase64 = fs.readFileSync(absOgg).toString("base64");
+            formato = "ogg";
           }
         }
         if (!audioBase64 && item?.url_ogg) {
@@ -545,13 +632,21 @@ export function criarEscuta({
           const rAudio = await fetch(fullUrl, { signal: AbortSignal.timeout(10_000) });
           if (rAudio.ok) {
             audioBase64 = Buffer.from(await rAudio.arrayBuffer()).toString("base64");
+            formato = "ogg";
           }
         }
         if (!audioBase64) {
-          log.alerta(`[Vez Voice] OGG não encontrado na resposta; usando texto.`);
+          log.alerta(`[Vez Voice] Áudio não encontrado na resposta; usando texto.`);
           return null;
         }
-        return { audioBase64, vozId, duracaoSeg: item?.duracao_seg ?? null, cacheHit: Boolean(gen?.cache_hit) };
+        return {
+          audioBase64,
+          vozId,
+          chaveAudio,
+          duracaoSeg: item?.duracao_seg ?? null,
+          cacheHit: Boolean(gen?.cache_hit),
+          formato,
+        };
       } catch (err) {
         log.alerta(`[Vez Voice] Falha/timeout na síntese (${err.message}); enviando por texto.`);
         return null;
@@ -559,12 +654,14 @@ export function criarEscuta({
     }
 
     const audioPronto = await tentarSintetizarAudioParaWhatsapp();
+    let enviouComoAudio = Boolean(audioPronto);
     let envio = audioPronto
       ? await tentar(
           () =>
             whatsapp.sendAudio(destino, audioPronto.audioBase64, {
               textoReferencia: rascunho.texto_sugerido,
               operacaoEnvio: opEnvioPreSocket,
+              formato: audioPronto.formato,
             }),
           {
             nome: `envio de áudio para ${conversa.nome ?? conversa.telefone}`,
@@ -577,8 +674,18 @@ export function criarEscuta({
         });
 
     if (audioPronto && envio.ok) {
+      ultimoAudioPorConversa.set(conversa.id, audioPronto.chaveAudio);
+      estadoCanalPorConversa.set(
+        conversa.id,
+        atualizarEstadoCanal(estadoCanalPorConversa.get(conversa.id), "audio", audioPronto.chaveAudio)
+      );
       log.destaque(
-        `[Vez Voice] 🎙 PTT enviado (${audioPronto.duracaoSeg ?? "?"}s, voz=${audioPronto.vozId}, cache=${audioPronto.cacheHit}) → ${conversa.nome ?? conversa.telefone}`
+        `[Vez Voice] 🎙 PTT enviado (${audioPronto.duracaoSeg ?? "?"}s, voz=${audioPronto.vozId}, fmt=${audioPronto.formato}, cache=${audioPronto.cacheHit}) → ${conversa.nome ?? conversa.telefone}`
+      );
+    } else if (!audioPronto && envio.ok) {
+      estadoCanalPorConversa.set(
+        conversa.id,
+        atualizarEstadoCanal(estadoCanalPorConversa.get(conversa.id), "texto")
       );
     }
 
@@ -592,6 +699,11 @@ export function criarEscuta({
         });
         if (reenvio.ok) {
           envio = reenvio;
+          enviouComoAudio = false;
+          estadoCanalPorConversa.set(
+            conversa.id,
+            atualizarEstadoCanal(estadoCanalPorConversa.get(conversa.id), "texto")
+          );
         }
       }
     }

@@ -120,9 +120,9 @@ export function pedirOQueFalta(pedido, nomeCliente) {
 ------------------------------------------------------------------ */
 
 const VOU_VERIFICAR = [
-  "Mas beleza, vou conferir isso aqui e já te retorno.",
-  "Deixa eu conferir certinho com o consultor e já te falo.",
-  "Ainda tô confirmando isso aqui, já te mantenho informado.",
+  "Deixa eu conferir essa informação pra você e já te retorno.",
+  "Vou verificar certinho aqui e já te falo.",
+  "Ainda tô confirmando isso aqui, vou te mantendo informado.",
 ];
 
 export function vouVerificar(nomeCliente, quantosAvisosJaMandei = 0) {
@@ -239,37 +239,45 @@ export function respostaObjecao(
       return modoVendedorDireto()
         ? umaDelas(
             [
-              `Oi${nomeSemEco}, tudo bem? Aqui é o ${nomeVendedor()}, consultor financeiro da Capital Cred junto com o Santander. Quero te mostrar uma chance de baixar a taxa do seu contrato, posso puxar uma simulação sem compromisso?`,
-              `Beleza${nomeSemEco}! Aqui é o ${nomeVendedor()}, consultor da Capital Cred. Tô te chamando porque surgiu uma condição pra revisar seu contrato no Santander. Posso te passar a simulação pra você olhar com calma?`,
+              `Oi${nomeSemEco}, tudo bem? Aqui é o ${nomeVendedor()}, da Capital Cred. Quero te mostrar uma chance de baixar a taxa do seu contrato no Santander, posso puxar uma simulação sem compromisso?`,
+              `Beleza${nomeSemEco}! Aqui é o ${nomeVendedor()}, da Capital Cred. Surgiu uma condição pra revisar seu contrato no Santander, posso te passar a simulação?`,
             ],
             s,
             historicoBot
           )
         : umaDelas(
             [
-              `Oi${nome}, tudo bem? Aqui é o assistente virtual da equipe do ${nomeVendedor()} na Capital Cred junto com o Santander. Quero te explicar uma chance de revisar a taxa do seu contrato, posso puxar uma simulação sem compromisso?`,
-              `Beleza${nome}! Aqui é o assistente virtual do ${nomeVendedor()}, da Capital Cred. Surgiu uma condição pra revisar seu contrato no Santander, posso te passar a explicação rapidinho?`,
+              `Oi${nomeSemEco}, tudo bem? Aqui é o atendimento do ${nomeVendedor()}, da Capital Cred. Surgiu uma chance de baixar os juros do seu contrato no Santander, posso puxar a simulação pra você ver?`,
+              `Beleza${nomeSemEco}! É do atendimento do ${nomeVendedor()}, na Capital Cred. Consigo ver se dá pra melhorar a taxa do seu contrato no Santander, sem compromisso. Posso checar?`,
             ],
             s,
             historicoBot
           );
 
     case "motivo_contato":
-      return umaDelas(
-        [
-          `Aqui é o ${nomeVendedor()}, consultor financeiro da Capital Cred junto com o Santander${nomeSemEco}. Tô te chamando porque surgiu uma oportunidade de baixar a taxa de juros do seu contrato consignado, sem cobrar nada antes. Posso puxar uma simulação pra você ver se compensa?`,
-          `É o seguinte${nomeSemEco}, sou o ${nomeVendedor()}, da Capital Cred. A gente viu chance de revisar a taxa do seu contrato que já existe no banco pra melhorar suas condições. Posso levantar uma simulação sem compromisso pra você avaliar?`,
-        ],
-        s,
-        historicoBot
-      );
+      return modoVendedorDireto()
+        ? umaDelas(
+            [
+              `Aqui é o ${nomeVendedor()}, da Capital Cred${nomeSemEco}. Surgiu uma oportunidade de baixar a taxa de juros do seu contrato no Santander, sem custo nenhum. Posso puxar uma simulação pra você ver?`,
+              `É o seguinte${nomeSemEco}, sou o ${nomeVendedor()}, da Capital Cred. A gente viu chance de revisar a taxa do seu contrato no Santander pra melhorar suas condições. Posso checar pra você?`,
+            ],
+            s,
+            historicoBot
+          )
+        : umaDelas(
+            [
+              `Oi${nomeSemEco}! Aqui é o atendimento do ${nomeVendedor()}, da Capital Cred. Surgiu uma chance boa de baixar a taxa do seu contrato no Santander, sem custo nenhum pra ver. Posso puxar uma simulação?`,
+              `É sobre uma chance de revisar a taxa do seu contrato no Santander${nomeSemEco}, sem cobrar nada antes. Aqui é o atendimento do ${nomeVendedor()}, da Capital Cred. Quer que eu dê uma olhada?`,
+            ],
+            s,
+            historicoBot
+          );
 
     case "duvida_como_funciona":
       return umaDelas(
         [
-          `Bem simples${nome}: eu analiso o contrato que você já tem no banco pra ver se dá pra baixar os juros, aliviar a parcela ou liberar um troco na conta, sem abrir um segundo desconto na folha. Quer que eu já puxe a simulação pra você ver os números reais?`,
-          `Funciona assim${nome}: a gente olha o contrato que você já paga no banco e busca uma taxa menor na revisão. Você olha a simulação pronta e decide se faz sentido seguir, sem compromisso e sem pagar nada adiantado. Posso conferir pra você?`,
-          `De um jeito bem direto${nome}: é revisão da taxa do seu próprio contrato atual, buscando condição melhor ou uma diferença líquida na conta. Me autoriza a puxar a simulação que eu te mostro certinho?`,
+          `Bem simples${nomeSemEco}: a gente olha o contrato que você já tem no banco pra ver se dá pra baixar os juros ou liberar um troco, sem abrir parcela nova. Quer que eu puxe a simulação pra você ver?`,
+          `Funciona assim${nomeSemEco}: revisamos a taxa do seu próprio contrato atual, sem cobrar nada antes. Você olha os números e decide se vale a pena. Posso conferir pra você?`,
         ],
         s,
         historicoBot
@@ -449,9 +457,9 @@ export function respostaObjecao(
     case "duvida_seguranca":
       return umaDelas(
         [
-          `Te entendo total${nome}. Hoje em dia tem muita gente ligando por aí mesmo, então todo cuidado é pouco. Aqui na Capital Cred eu nunca cobro nada adiantado, nunca peço senha e qualquer assinatura é só no link oficial do banco com biometria facial. Fora isso, tem mais alguma dúvida que te impeça de eu puxar a simulação pra você olhar?`,
-          `Faz todo sentido ficar com o pé atrás${nomeSemEco}. Aqui é o ${nomeVendedor()}, da Capital Cred. A gente não pede Pix antes, não pede senha e você pode conferir tudo direto no canal oficial do seu banco. Quer que eu puxe a simulação sem compromisso pra você avaliar com segurança?`,
-          `Super entendo o receio${nome}, tá cheio de ligação estranha mesmo. Eu trabalho pela Capital Cred sem cobrança antecipada e sem pedir senha, e você confirma tudo no app do seu banco. Posso te mostrar a simulação pra você conferir com calma?`,
+          `Te entendo total${nomeSemEco}. Aqui na Capital Cred não cobramos nada antes nem pedimos senha, e qualquer assinatura é direto no link do banco. Quer que eu veja a simulação sem compromisso?`,
+          `Faz todo sentido desconfiar${nomeSemEco}. A gente nunca pede Pix adiantado nem senha, e você confere tudo no app oficial do banco. Posso checar as condições pra você com calma?`,
+          `Super entendo o receio${nomeSemEco}, tá cheio de ligação estranha mesmo. Sem cobrança antes e sem pedir senha: tudo passa pelo canal oficial do banco. Quer ver a simulação?`,
         ],
         s,
         historicoBot
@@ -460,8 +468,8 @@ export function respostaObjecao(
     case "nao_confia_whatsapp":
       return umaDelas(
         [
-          `Te entendo total em desconfiar de WhatsApp${nome}. Por aqui eu só faço o atendimento da Capital Cred e organizo sua simulação. Nunca peço senha nem pagamento adiantado, e a assinatura acontece só no link oficial do banco com reconhecimento facial. Fora isso, podemos puxar sua simulação pra você conferir?`,
-          `Super respeito isso${nome}. Pelo WhatsApp eu só tiro dúvida e monto sua simulação, sem pedir senha nem depósito. Qualquer formalização é feita só no ambiente oficial do seu banco. Quer que eu verifique as condições pra você?`,
+          `Te entendo total${nomeSemEco}. Por aqui só tiramos dúvida e organizamos a simulação, sem pedir senha nem pagamento antes. A assinatura acontece só no link oficial do banco. Posso conferir pra você?`,
+          `Respeito demais isso${nomeSemEco}. Pelo WhatsApp a gente nunca pede senha nem depósito, e tudo é formalizado no app oficial do seu banco. Quer ver as condições sem compromisso?`,
         ],
         s,
         historicoBot
@@ -580,8 +588,8 @@ export function respostaObjecao(
     case "insatisfeito_atendimento":
       return umaDelas(
         [
-          `Você tem razão em cobrar agilidade${nome}, peço desculpas pelo desgaste. Já estou passando seu atendimento diretamente pro consultor responsável assumir agora mesmo.`,
-          `Sinto muito por esse incômodo${nome}. Parei o atendimento automático aqui e já chamei o Ryan pra falar com você diretamente.`,
+          `Você tem razão em cobrar agilidade${nome}, peço desculpas pelo desgaste. Já pausei o atendimento automático aqui pro ${nomeVendedor()} falar direto com você.`,
+          `Sinto muito por esse incômodo${nome}. Interrompi a automação aqui e deixei sua conversa separada pro ${nomeVendedor()} assumir pessoalmente.`,
         ],
         s,
         historicoBot
@@ -592,7 +600,7 @@ export function respostaObjecao(
 
     case "reclamacao_grave":
     case "ameaca_denuncia":
-      return `Entendo sua preocupação${nome} e respeito totalmente sua posição. Estou encerrando o atendimento automático agora e passando pro responsável verificar pessoalmente.`;
+      return `Entendo sua preocupação${nome} e respeito totalmente sua posição. Interrompi o atendimento automático agora mesmo pro ${nomeVendedor()} conferir pessoalmente.`;
 
     case "nao_envia_documentos":
       return umaDelas(

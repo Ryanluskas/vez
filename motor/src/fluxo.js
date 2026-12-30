@@ -504,13 +504,24 @@ export function criarFluxo(supabase, userId, { observador = observadorMudo(), au
       `falta ${pedido.chaves.join(", ")}`
     );
 
+    const CHAVES_DOCUMENTO_REAL = new Set([
+      "contracheque",
+      "extrato_margem",
+      "documento_foto",
+      "comprovante_endereco",
+      "dados_bancarios",
+    ]);
+    const pedeDocumentoReal = (pedido.chaves ?? []).some((c) => CHAVES_DOCUMENTO_REAL.has(c));
+
     const sozinho = await abrirRascunho({
       idConversa: conversa.id,
       texto: mensagem,
-      categoria: "documentos",
+      categoria: pedeDocumentoReal ? "documentos" : "informacao",
     });
 
-    await marcarEsperandoDocumentos(conversa.id, conversa);
+    if (pedeDocumentoReal) {
+      await marcarEsperandoDocumentos(conversa.id, conversa);
+    }
 
     log.destaque(
       `→ ${sozinho ? "PEDINDO AO CLIENTE" : "rascunho de pedido"}  ` +

@@ -266,6 +266,8 @@ export function criarClienteEvolution({
       audioBase64,
       textoReferencia = "[áudio]",
       operacaoEnvio = null,
+      encoding = undefined,
+      formato = "ogg",
     } = {}) {
       const inst = nomeInstancia || instancia;
       const destino = numero || para;
@@ -286,13 +288,27 @@ export function criarClienteEvolution({
         destinoFormatado = destinoFormatado.replace(/\D/g, "");
       }
 
+      // Evita dupla compressão Opus->Opus:
+      // - Se já vem em OGG Opus 48kHz mono, encoding padrão é false (pass-through sem re-encodar).
+      // - Se vem em WAV sem perda, encoding padrão é true (single-pass dentro da Evolution).
+      // Pode ser sobrescrito via EVOLUTION_AUDIO_ENCODING ("true"|"false").
+      const envEnc = process.env.EVOLUTION_AUDIO_ENCODING;
+      const usarEncoding =
+        typeof encoding === "boolean"
+          ? encoding
+          : envEnc === "true"
+            ? true
+            : envEnc === "false"
+              ? false
+              : formato === "wav";
+
       const res = await requisicao(`/message/sendWhatsAppAudio/${encodeURIComponent(inst)}`, {
         metodo: "POST",
         timeout: 25_000,
         corpo: {
           number: destinoFormatado,
           audio: audioBase64,
-          encoding: true,
+          encoding: usarEncoding,
         },
       });
 

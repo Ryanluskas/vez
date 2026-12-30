@@ -16,7 +16,7 @@ test("Caso Comercial 001 (23 etapas) executa no motor real com zero falhas P0 e 
 
   // Confirma que etapas-chave foram respondidas corretamente
   const textosBot = r.transcricao.flatMap((t) => t.respostasBot || []);
-  assert.ok(textosBot.some((t) => /assistente virtual/i.test(t)), "deve identificar-se como assistente virtual");
+  assert.ok(textosBot.some((t) => /atendimento do ryan|capital\s*cred/i.test(t)), "deve identificar-se como atendimento do Ryan na Capital Cred");
   assert.ok(textosBot.some((t) => /tela inicial/i.test(t)), "deve orientar print incorreto");
   assert.ok(textosBot.some((t) => /Meu INSS/i.test(t)), "deve enviar tutorial Meu INSS");
   assert.ok(textosBot.some((t) => /84 meses/i.test(t) && /R\$ 298,50/.test(t)), "deve formalizar com valores validados");

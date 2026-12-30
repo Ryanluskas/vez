@@ -16,7 +16,7 @@ PERFIS_MASCULINOS: list[dict[str, Any]] = [
         "estilo": "Voz oficial aprovada pelo consultor (Opção 2 — Voice Design Goiano no Gemini 3.8 Flash TTS). Ritmo humano de áudio de WhatsApp.",
         "motor_preferencial": "gemini_tts",
         "mapeamentos": {
-            "gemini_tts": {"voz": "voice_jfk4m819bdln", "velocidade": 1.0, "expressividade": 0.72},
+            "gemini_tts": {"voz": "voice_5e26whak38o9", "velocidade": 1.0, "expressividade": 0.72},
             "supertonic": {"voz": "M1", "velocidade": 1.03, "expressividade": 0.70},
             "kokoro": {"voz": "pm_alex", "velocidade": 1.02},
             "piper_sherpa": {"voz": "pt_BR-cadu-medium", "velocidade": 1.02, "expressividade": 0.50},

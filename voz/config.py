@@ -276,8 +276,8 @@ TEXTOS_TESTE_OFICIAIS: list[dict[str, str]] = [
         "id": "teste_01",
         "titulo": "Teste 01 — Apresentação",
         "texto": (
-            "Oi, boa tarde! Tudo bem com você? Aqui é o Vez, assistente virtual da Capital Cred. "
-            "Eu queria te explicar rapidinho como funciona a nossa consultoria."
+            "Boa tarde! Tudo bem? Você está falando com o atendimento do Ryan, "
+            "consultor financeiro aqui da Capital Cred. Essa primeira etapa é automatizada."
         ),
     },
     {

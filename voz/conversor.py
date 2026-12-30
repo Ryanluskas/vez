@@ -15,7 +15,7 @@ def obter_ffmpeg() -> str | None:
         return None
 
 
-def converter_para_ogg_opus(caminho_wav: Path, caminho_ogg: Path | None = None, bitrate: str = "32k") -> Path:
+def converter_para_ogg_opus(caminho_wav: Path, caminho_ogg: Path | None = None, bitrate: str = "64k") -> Path:
     ffmpeg = obter_ffmpeg()
     if not ffmpeg:
         raise RuntimeError("ffmpeg (imageio-ffmpeg) não encontrado no ambiente Python de voz.")
@@ -36,7 +36,7 @@ def converter_para_ogg_opus(caminho_wav: Path, caminho_ogg: Path | None = None, 
         "-ac",
         "1",
         "-application",
-        "voip",
+        "audio",
         "-vbr",
         "on",
         str(destino),

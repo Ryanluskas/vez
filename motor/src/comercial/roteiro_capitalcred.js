@@ -73,15 +73,16 @@ function prefixoNome(nome) {
 export function montarEtapa1({
   nome,
   periodo = "boa tarde",
-  nomeConsultor = "Vez",
+  nomeConsultor = "Ryan",
   assistenteVirtual = true,
   banco = "Santander",
 } = {}) {
   const n = nomeCurto(nome);
   const cumpr = saudacaoPeriodo(periodo);
+  const consultor = String(nomeConsultor || "Ryan").trim();
   const ident = assistenteVirtual
-    ? `Meu nome é ${nomeConsultor}, sou assistente virtual da consultoria financeira Capital Cred, juntamente com o ${banco}.`
-    : `Meu nome é ${nomeConsultor}, sou consultor financeiro da Capital Cred, juntamente com o ${banco}.`;
+    ? `Você está falando com o atendimento do ${consultor}, consultor financeiro aqui da Capital Cred, juntamente com o ${banco}.`
+    : `Meu nome é ${consultor}, sou consultor financeiro da Capital Cred, juntamente com o ${banco}.`;
 
   const textoInicial = n ? `${n}, ${cumpr}! Tudo bem?` : `${cumpr.charAt(0).toUpperCase()}${cumpr.slice(1)}! Tudo bem?`;
 
@@ -399,9 +400,9 @@ export function proximasFalasEtapa1({
         formato: "audio",
         identificacaoSintetica: false,
         texto:
-          `${abertura} Meu nome é ${consultor}, sou consultor financeiro da Capital Cred, juntamente com o ${banco}. ` +
-          `Tô entrando em contato porque surgiu uma nova oportunidade de redução de taxa de juros nos seus contratos do ${banco}. ` +
-          `Posso puxar uma simulação pra você dar uma olhadinha sem compromisso?`,
+          `${abertura} Aqui é o atendimento do ${consultor}, da Capital Cred. ` +
+          `Surgiu uma chance de baixar os juros do seu contrato no ${banco}, sem custo nenhum pra ver. ` +
+          `Quer que eu puxe a simulação pra você dar uma olhada?`,
       };
     }
     return {
@@ -409,8 +410,8 @@ export function proximasFalasEtapa1({
       formato: "audio",
       identificacaoSintetica: false,
       texto:
-        `${abertura} Meu nome é ${consultor}, sou consultor financeiro da Capital Cred, juntamente com o ${banco}. ` +
-        `Você tem um minutinho pra eu te explicar a oportunidade de redução de taxa nos seus contratos?`,
+        `${abertura} Aqui é o atendimento do ${consultor}, da Capital Cred. ` +
+        `Você tem um minutinho pra eu te explicar uma oportunidade no seu contrato do ${banco}?`,
     };
   }
 

@@ -52,6 +52,9 @@ import { agregarDesempenho } from "../../painel/lib/gestao/desempenho.mjs";
 import { calcularPainelMetas, CONFIG_METAS_PADRAO } from "../../painel/lib/gestao/metas.mjs";
 import { responderCopiloto } from "../../painel/lib/gestao/copiloto.mjs";
 import { reconhecerClienteEntrada } from "../src/comercial/reconhecimento_cliente.js";
+import { detectarFraseProibida } from "../src/comercial/playbook.js";
+import { apresentacaoAssistente } from "../src/comercial/personalidade.js";
+import { respostaObjecao } from "../src/respostas.js";
 
 function dirTemp() {
   return fs.mkdtempSync(path.join(os.tmpdir(), "vez-evolucao-"));
@@ -360,4 +363,33 @@ test("12. Quatro instâncias e oito campanhas simultâneas com isolamento entre 
   });
   assert.equal(rec.autorizadoParaVez, true);
   assert.equal(rec.origemPrincipal.id_lista, "camp-1");
+});
+
+test("13. Identidade comercial oficial Ryan | CapitalCred e bloqueio de frases burocráticas/Vez", () => {
+  // Transparência sob pergunta direta (sem jargão robótico e sem afirmar ser o Ryan em pessoa)
+  const apresentacao = apresentacaoAssistente("Maria", "neutro", [], 0);
+  assert.match(apresentacao, /atendimento.*Ryan/i);
+  assert.match(apresentacao, /Capital Cred/i);
+  assert.match(apresentacao, /falar direto|chame o Ryan|chamo/i);
+  assert.doesNotMatch(apresentacao, /\bVez\b|automatizad/i);
+
+  // Na confirmação normal de identidade NÃO anuncia "automatizada" sem ser perguntado
+  const confirmacao = respostaObjecao("confirmacao_identidade", "Maria", { semente: 0 });
+  assert.match(confirmacao, /atendimento do Ryan/i);
+  assert.match(confirmacao, /Capital Cred/i);
+  assert.doesNotMatch(confirmacao, /automatizada|\bVez\b/i);
+
+  // Sem eco do mesmo nome quando cliente tem mesmo nome do vendedor ("Ryan")
+  const golpeMesmoNome = respostaObjecao("golpe_seguranca", "Ryan", { semente: 0 });
+  assert.doesNotMatch(golpeMesmoNome, /,\s*Ryan/i);
+
+  for (const proibida of [
+    "Sou o Vez, tudo bem?",
+    "Aqui é o Vez da Capital Cred.",
+    "Como assistente de inteligência artificial, posso ajudar.",
+    "Minha função como assistente virtual é atender.",
+    "Estarei encaminhando sua solicitação ao responsável.",
+  ]) {
+    assert.ok(detectarFraseProibida(proibida), `deveria bloquear: ${proibida}`);
+  }
 });

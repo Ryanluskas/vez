@@ -38,12 +38,13 @@ function cenarioBase(id, nome, telefone) {
 
 test("Roteiro oficial: Etapa 1 remove frase riscada, respeita transparência e pausa entre áudios", () => {
   assert.equal(DICAS_ESTRATEGICAS_CAPITALCRED.length, 5);
-  const e1 = montarEtapa1({ nome: "Maria das Dores", periodo: "boa tarde", nomeConsultor: "Vez", assistenteVirtual: true });
+  const e1 = montarEtapa1({ nome: "Maria das Dores", periodo: "boa tarde", nomeConsultor: "Ryan", assistenteVirtual: true });
   assert.equal(e1.passos.length, 4);
   assert.equal(e1.aguardarRespostaEntrePassos, true);
   assert.doesNotMatch(e1.passos[1].texto, /prazer em falar com voc[eê]/i);
-  assert.match(e1.passos[1].texto, /assistente virtual/i);
+  assert.match(e1.passos[1].texto, /atendimento do Ryan/i);
   assert.match(e1.passos[1].texto, /Capital Cred/i);
+  assert.doesNotMatch(e1.passos[1].texto, /\bVez\b|automatizad/i);
   assert.match(e1.passos[2].texto, /redução de taxa de juros/i);
   assert.match(e1.passos[3].texto, /sem compromisso/i);
   assert.equal(ehAbordagem(`${e1.passos[1].texto} ${e1.passos[2].texto} ${e1.passos[3].texto}`), true);

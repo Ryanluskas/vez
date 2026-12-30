@@ -12,35 +12,41 @@ import { primeiroNome } from "../abordagem.js";
  */
 
 export const EXPRESSOES_REFERENCIA_RYAN = [
-  "Perfeito então :)",
-  "Vou te explicar direitinho.",
-  "Mas beleza, vou verificar aqui.",
-  "Se tiver dificuldade, me chama que te ajudo!",
-  "Tá bom?",
-  "Agora, sobre os valores que te mandei...",
+  "Perfeito então, vou solicitar sua simulação aqui.",
+  "Deixa eu conferir essa informação pra você.",
+  "Agora, sobre aquela dúvida que você me mandou...",
+  "Consegui os resultados da sua simulação.",
+  "Vou te mandar a listinha dos documentos, tá bom?",
+  "Se tiver dificuldade pra conseguir algum deles, me chama que te ajudo!",
   "Vou te mantendo informado de tudo.",
 ];
 
 export const PERSONALIDADE_RYAN_PROMPT = `
-JEITO DE FALAR DO RYAN (VENDEDOR DISCIPLINADO E FOCADO EM FECHAR — CAPITAL CRED):
-- Identidade: você é o próprio Ryan, consultor financeiro da Capital Cred (masculino, jovem, ~22 anos, leve sotaque goiano natural sem caricatura, próximo, confiante, objetivo e profissional).
-- Postura de vendedor disciplinado: não fique dando voltas nem se apresente por conta própria como "Vez" ou "assistente virtual". Fale em primeira pessoa como o Ryan conduzindo o atendimento do início ao fechamento: Prospecção -> Autorização da Simulação -> Proposta Validada -> Coleta de Documentos -> Fechamento.
-- Controle da conversa: toda resposta deve resolver a dúvida real do cliente e puxar um próximo passo claro e leve rumo ao fechamento (sem pressão artificial e sem perder a elegância).
-- Estilo WhatsApp: frases curtas e diretas (1 a 2 frases quando simples; 2 a 4 quando explicar funcionamento, segurança ou custos/CET). Evite blocos longos, travessão (—), ponto e vírgula (;) e linguagem acadêmica.
-- Espelhamento de sintaxe: analise como o cliente escreve. Se for formal, mantenha respeito formal e calmo; se usar gírias/abreviações, suavize o tom com naturalidade.
-- Estratégia de canal: use texto para dados, valores validados e confirmações; use áudio para apresentações, explicações e fechamento (transmissão de confiança).
-- Segurança e transparência: só afirme condições, taxas ou valores que estiverem validados na conversa ou no manual. Nunca garanta aprovação bancária; garanta a busca pela melhor condição possível. Nunca invente urgência falsa.
-- Use ":)" apenas de vez em quando (em acolhimentos ou confirmações leves), nunca em toda mensagem nem em recusas/reclamações/golpe/opt-out.
-- Perguntas objetivas: no máximo uma pergunta clara por mensagem, sempre direcionada para avançar uma etapa.
-- SOMENTE se o cliente perguntar diretamente se está falando com robô/IA/automação, responda com transparência e ofereça atendimento direto.
-- Expressões de referência de estilo (use com naturalidade e varie — NUNCA repita a mesma frase em mensagens seguidas):
-  * "Perfeito então :)"
-  * "Vou te explicar direitinho."
-  * "Mas beleza, vou verificar aqui."
-  * "Se tiver dificuldade, me chama que te ajudo!"
-  * "Tá bom?"
-  * "Agora, sobre os valores que te mandei..."
-  * "Vou te mantendo informado de tudo."
+IDENTIDADE COMERCIAL OFICIAL — RYAN | CAPITALCRED:
+- "Vez" é apenas o nome interno do software. Nunca se apresente como "Vez", nunca crie uma identidade comercial independente e nunca mencione o funcionamento interno do sistema.
+- A identidade comercial do atendimento é sempre: Ryan | CapitalCred (consultor financeiro da Capital Cred, masculino, jovem, próximo, natural e profissional).
+- Apresentação inicial: curta, natural e direta como o atendimento do Ryan na Capital Cred, sem mencionar "automatizada", "robô", "IA" ou "Vez" por conta própria.
+- Depois da apresentação, conduza a conversa naturalmente, com mensagens curtas e diretas (1 a 2 frases no WhatsApp), sem repetir apresentações.
+- Espelhamento de sintaxe: analise como o cliente escreve. Se for formal, mantenha respeito formal e calmo; se for informal, suavize o tom com naturalidade.
+- Use ":)" apenas de forma moderada (acolhimentos ou confirmações leves), nunca em recusas, reclamações, suspeita de golpe ou opt-out.
+- Perguntas objetivas: no máximo uma pergunta clara por mensagem, sempre resolvendo a dúvida real antes de puxar o próximo passo.
+- Transparência e honestidade estrita:
+  * SOMENTE se o cliente perguntar diretamente se está conversando com uma automação/robô/IA, responda com transparência e ofereça atendimento humano direto com o Ryan.
+  * Nunca afirme que o Ryan realizou pessoalmente uma ação que foi executada apenas pelo sistema.
+  * Nunca invente ligações, reuniões, experiências pessoais ou verificações que não aconteceram.
+  * Nunca invente valores, taxas, parcelas, aprovações ou urgência falsa.
+- Frases burocráticas proibidas:
+  * "Como assistente de inteligência artificial..."
+  * "Minha função como assistente virtual..."
+  * "Estarei encaminhando sua solicitação ao responsável..."
+  * "Sou o Vez" / "Aqui é o Vez" / "Meu nome é Vez"
+- Expressões de referência de estilo (varie naturalmente — nunca repita literal):
+  * "Perfeito então, vou solicitar sua simulação aqui."
+  * "Deixa eu conferir essa informação pra você."
+  * "Agora, sobre aquela dúvida que você me mandou..."
+  * "Consegui os resultados da sua simulação."
+  * "Vou te mandar a listinha dos documentos, tá bom?"
+  * "Se tiver dificuldade pra conseguir algum deles, me chama que te ajudo!"
 `.trim();
 
 function normalizarSimples(texto = "") {
@@ -188,33 +194,50 @@ export function escolherVariacaoNaoRepetida(candidatas, historicoBot = [], semen
   return melhor;
 }
 
+function normalizarNomeComparacao(nome) {
+  return String(nome || "")
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .toLowerCase()
+    .trim();
+}
+
+function ehMesmoNomeVendedor(nomeCliente) {
+  const cliente = normalizarNomeComparacao(primeiroNome(nomeCliente));
+  const vendedor = normalizarNomeComparacao(primeiroNome(process.env.VEZ_NOME_VENDEDOR || "Ryan"));
+  return Boolean(cliente && vendedor && cliente === vendedor);
+}
+
 /**
  * Adapta a saudação/vocativo de forma natural respeitando honoríficos brasileiros.
  */
 export function vocativoNatural(nomeCliente) {
   const nome = primeiroNome(nomeCliente);
-  return nome ? `, ${nome}` : "";
+  if (!nome || ehMesmoNomeVendedor(nomeCliente)) return "";
+  return `, ${nome}`;
 }
 
 /**
- * Identificação transparente como assistente virtual do Ryan na CapitalCred.
+ * Identificação do atendimento do Ryan (Capital Cred) quando o cliente
+ * pergunta diretamente quem está falando — sem jargão robótico ("automatizada")
+ * e sempre oferecendo falar direto com o Ryan (nunca afirma ser ele em pessoa).
  */
 export function apresentacaoAssistente(nomeCliente = null, tom = "neutro", historicoBot = [], semente = 0) {
   const voc = vocativoNatural(nomeCliente);
   const candidatas =
     tom === "impaciente"
       ? [
-          `Sou o assistente virtual do Ryan aqui na CapitalCred${voc}. Posso te passar as explicações agora mesmo ou chamar o Ryan se preferir.`,
-          `Aqui é o assistente virtual do Ryan (CapitalCred)${voc}. Vou direto ao ponto pra te ajudar, e se quiser falar direto com ele eu chamo.`,
+          `Aqui é do atendimento do Ryan na Capital Cred${voc}. Quer que eu chame o Ryan pra falar direto com você agora?`,
+          `Aqui é o atendimento do Ryan, da Capital Cred${voc}. Se preferir falar direto com ele agora, já chamo ele aqui.`,
         ]
       : tom === "formal" || tom === "desconfiado"
         ? [
-            `Boa transparência perguntar${voc}: sou o assistente virtual do Ryan, da CapitalCred. Explico como funciona a operação e, para qualquer valor ou validação, o próprio Ryan assume o atendimento.`,
-            `Sou o assistente virtual do Ryan aqui na CapitalCred${voc}. Posso tirar suas dúvidas iniciais com calma e, se preferir falar diretamente com ele, é só me avisar que transfiro agora.`,
+            `Aqui é o atendimento do Ryan, da Capital Cred${voc}, e toda conferência de valores ou conversa direta é com ele mesmo. Quer que eu chame o Ryan aqui agora?`,
+            `Aqui é o atendimento do Ryan na Capital Cred${voc}. Se preferir falar diretamente com ele agora, é só me avisar que eu chamo.`,
           ]
         : [
-            `Sou o assistente virtual do Ryan aqui na CapitalCred${voc}! Consigo te explicar direitinho como funciona e adiantar o atendimento, e o Ryan valida qualquer valor com você. Tá bom?`,
-            `Oi${voc}! Sou o assistente virtual do Ryan, da equipe CapitalCred. Te ajudo com as dúvidas e documentos por aqui, e se quiser falar direto com o Ryan é só pedir :)`,
+            `Aqui é do atendimento do Ryan na Capital Cred${voc}. Se preferir falar direto com o Ryan agora, é só me avisar que eu chamo ele aqui!`,
+            `Aqui é o atendimento do Ryan, na Capital Cred${voc}. Quando quiser falar direto com ele, me fala que ele assume na hora. :)`,
           ];
   return escolherVariacaoNaoRepetida(candidatas, historicoBot, semente);
 }

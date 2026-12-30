@@ -35,7 +35,7 @@ const ROTEIRO_DEMO: EtapaDemo[] = [
     titulo: "3. Cliente responde “Sim” — confirmação de identidade",
     ator: "Cliente → Vez",
     estado: "IDENTIDADE_CONFIRMADA",
-    mensagem: "Cliente: “Sim” · Vez: “Perfeito, Maria! Sou o assistente virtual do Ryan, da CapitalCred. Entramos em contato pra verificar uma possível redução de taxa no seu consignado. Posso puxar uma simulação sem compromisso pra você avaliar?”",
+    mensagem: "Cliente: “Sim” · Ryan | CapitalCred: “Boa tarde, Maria! Tudo bem? Você está falando com o atendimento do Ryan, consultor financeiro aqui da Capital Cred. Essa primeira etapa é automatizada. :) Posso solicitar sua simulação sem compromisso?”",
     detalheTecnico: "Trava de handoff ativada (Bot Master pausado). Identidade confirmada ≠ autorização de simulação! Nenhum pedido enviado à Allana ainda.",
     alerta: "NÃO enviou à Allana apenas por causa do 'Sim' de identidade.",
   },

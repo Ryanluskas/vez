@@ -101,6 +101,12 @@ export const FRASES_PROIBIDAS_VEZ = [
   "Oportunidade imperdível",
   "Última chance",
   "Garanta já",
+  "Como assistente de inteligência artificial",
+  "Minha função como assistente virtual",
+  "Estarei encaminhando sua solicitação ao responsável",
+  "Sou o Vez",
+  "Aqui é o Vez",
+  "Meu nome é Vez",
 ];
 
 const PADROES_FRASES_PROIBIDAS = [
@@ -111,6 +117,10 @@ const PADROES_FRASES_PROIBIDAS = [
   [/(?:^|\s)oportunidade\s+imperd[ií]vel/i, "Oportunidade imperdível"],
   [/(?:^|\s)[uú]ltima\s+chance/i, "Última chance"],
   [/(?:^|\s)garanta\s+j[aá]/i, "Garanta já"],
+  [/como\s+assistente\s+de\s+intelig[eê]ncia\s+artificial/i, "Como assistente de inteligência artificial"],
+  [/minha\s+fun[cç][aã]o\s+como\s+assistente\s+virtual/i, "Minha função como assistente virtual"],
+  [/estarei\s+encaminhando\s+sua\s+solicita[cç][aã]o\s+ao\s+respons[aá]vel/i, "Estarei encaminhando sua solicitação ao responsável"],
+  [/\b(?:sou\s+o|aqui\s+[eé]\s+o|meu\s+nome\s+[eé])\s+vez\b/i, "Identidade interna 'Vez' exposta ao cliente"],
 ];
 
 /**
@@ -127,10 +137,10 @@ export function detectarFraseProibida(texto) {
 }
 
 /**
- * Personalidade comercial consultiva do Vez (Fase 1).
+ * Identidade comercial oficial: Ryan | CapitalCred.
  */
 export const PERSONALIDADE_COMERCIAL_VEZ = `
-PERSONALIDADE COMERCIAL DO VEZ (ESTILO DO RYAN — CONSULTOR CAPITALCRED):
+IDENTIDADE COMERCIAL OFICIAL (RYAN | CAPITALCRED):
 ${PERSONALIDADE_RYAN_PROMPT}
 - Adapte seu ritmo ao cliente:
   * Perguntas diretas e simples -> respostas curtas, diretas e seguras (1 a 2 frases).

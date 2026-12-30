@@ -113,7 +113,7 @@ export function criarOperacaoHomologacao({ cliente, instancia, novoId, agora, ad
       simulada: a.margemUtilizadaCentavos ?? 0 }).valido);
     if (!alternativas.length) throw Error("Confira a margem da proposta.");
     const condicoes = alternativas.map((a) => `${a.prazo}x · líquido ${dinheiroCentavos(a.liquidoCentavos)} · bruto ${dinheiroCentavos(a.brutoCentavos)} · PS ${dinheiroCentavos(a.psCentavos)}${a.parcelaCentavos == null ? "" : ` · parcela ${dinheiroCentavos(a.parcelaCentavos)}`}`);
-    const texto = ["Sou o assistente virtual da CapitalCred. O consultor conferiu estas alternativas de refinanciamento:", ...condicoes,
+    const texto = ["Atendimento do Ryan, da Capital Cred. Consegui os resultados conferidos destas alternativas de refinanciamento:", ...condicoes,
       "Margem utilizada R$ 0,00. Qual prazo você prefere conferir?"].join("\n");
     op.proposta = { alternativas, texto, versao, regra: REGRA_REFINANCIAMENTO.versao, entrega: null };
     marcar("aprovada");

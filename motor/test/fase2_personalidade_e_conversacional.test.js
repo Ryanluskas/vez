@@ -42,9 +42,10 @@ test("personalidade do Ryan oferece expressões, detecção de tom e anti-repeti
   assert.ok(similaridadeTextual(primeira, segunda) < 0.72);
 
   const id = apresentacaoAssistente("Dona Cláudia", "neutro", [], 0);
-  assert.match(id, /assistente virtual/i);
-  assert.match(id, /Ryan/i);
-  assert.match(id, /CapitalCred/i);
+  assert.match(id, /atendimento.*Ryan/i);
+  assert.match(id, /Capital\s*Cred/i);
+  assert.match(id, /falar direto|chame o Ryan|chamo/i);
+  assert.doesNotMatch(id, /\bVez\b|automatizad/i);
 });
 
 test("inteligência conversacional corrige typos, agrupa rajadas e detecta múltiplas intenções", () => {

@@ -79,7 +79,7 @@ export function validarIntegridadeFinanceiraParaAudio(texto, simulacaoValidada =
 }
 
 export const AVISO_AUDIO_SINTETICO =
-  "Áudio gerado por assistente virtual (voz sintética) da CapitalCred — condições completas seguem por escrito abaixo.";
+  "Áudio automatizado do atendimento do Ryan (Capital Cred) — condições completas seguem por escrito abaixo.";
 
 export function criarOrquestradorVozHibrido({ clienteVoz = criarClienteVoz() } = {}) {
   return {

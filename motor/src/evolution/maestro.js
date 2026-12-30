@@ -219,6 +219,8 @@ export function criarMaestroEvolution({
             audioBase64,
             textoReferencia: opcoes?.textoReferencia || "[áudio]",
             operacaoEnvio: opcoes?.operacaoEnvio ?? null,
+            formato: opcoes?.formato || "ogg",
+            encoding: opcoes?.encoding,
           });
         },
         info: {

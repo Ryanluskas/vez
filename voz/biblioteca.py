@@ -27,8 +27,8 @@ MENSAGENS_FREQUENTES_PADRAO: list[dict[str, str]] = [
         "chave": "saudacao_inicial",
         "titulo": "Saudação inicial Capital Cred",
         "texto": (
-            "Oi, boa tarde! Tudo bem com você? Aqui é o Vez, assistente virtual da Capital Cred. "
-            "Eu queria te explicar rapidinho como funciona a nossa consultoria."
+            "Boa tarde! Tudo bem? Você está falando com o atendimento do Ryan, "
+            "consultor financeiro aqui da Capital Cred. Essa primeira etapa é automatizada."
         ),
     },
     {
