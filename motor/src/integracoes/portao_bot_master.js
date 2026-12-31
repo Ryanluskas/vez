@@ -106,10 +106,16 @@ export function criarPortaoBotMaster({
 
   async function carregarClientesLista(telefone) {
     if (!supabase || typeof supabase.from !== "function") return [];
-    try {
-      let q = supabase.from("clientes_lista").select("*");
+    const consultar = async (tabela) => {
+      let q = supabase.from(tabela).select("*");
       if (userId && typeof q.eq === "function") q = q.eq("user_id", userId);
-      const { data, error } = await q;
+      return await q;
+    };
+    try {
+      let { data, error } = await consultar("lista_clientes");
+      if (error) {
+        ({ data, error } = await consultar("clientes_lista"));
+      }
       if (error || !Array.isArray(data)) return [];
       return data.filter((item) => telefonesEquivalentesEstrito(item.telefone, telefone));
     } catch {
