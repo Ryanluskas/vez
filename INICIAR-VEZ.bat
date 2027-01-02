@@ -49,21 +49,32 @@ if errorlevel 1 (
     echo   [AVISO] Nao foi possivel subir os containers vez-evolution-*. Confira WSL2 e .env.evolution.
   ) else (
     echo   [OK] Containers vez-evolution-* verificados ^(outros projetos nao foram afetados^).
+    echo   [INFO] Aguardando Evolution API responder na porta 8085 ^(ate 25s^)...
+    powershell -NoProfile -ExecutionPolicy Bypass -Command "$fim=(Get-Date).AddSeconds(25); while((Get-Date) -lt $fim){ try{ $c=New-Object Net.Sockets.TcpClient; $c.Connect('127.0.0.1',8085); $c.Close(); exit 0 }catch{ Start-Sleep -Milliseconds 500 } }; exit 1"
+    if errorlevel 1 (
+      echo   [AVISO] Evolution API ainda inicializando na porta 8085.
+    ) else (
+      echo   [OK] Evolution API acessivel na porta 8085.
+    )
   )
 )
 
-REM --- 5. Verifica Ollama local (porta 11434) ---
-powershell -NoProfile -ExecutionPolicy Bypass -Command "try { Invoke-RestMethod -Uri 'http://127.0.0.1:11434/api/version' -TimeoutSec 2 | Out-Null; exit 0 } catch { exit 1 }"
-if errorlevel 1 (
-  if exist "%LOCALAPPDATA%\Programs\Ollama\ollama.exe" (
-    echo   [INFO] Iniciando Ollama local em modo CPU ^(OLLAMA_LLM_LIBRARY=cpu^)...
-    start "Vez - Ollama" /min cmd /c "set OLLAMA_LLM_LIBRARY=cpu&& set OLLAMA_VULKAN=0&& ""%LOCALAPPDATA%\Programs\Ollama\ollama.exe"" serve"
-    timeout /t 4 /nobreak >nul
+REM --- 5. Ollama local (desativado por padrao para economizar RAM; use VEZ_USAR_OLLAMA=1 para ativar) ---
+if /I "%VEZ_USAR_OLLAMA%"=="1" (
+  powershell -NoProfile -ExecutionPolicy Bypass -Command "try { Invoke-RestMethod -Uri 'http://127.0.0.1:11434/api/version' -TimeoutSec 2 | Out-Null; exit 0 } catch { exit 1 }"
+  if errorlevel 1 (
+    if exist "%LOCALAPPDATA%\Programs\Ollama\ollama.exe" (
+      echo   [INFO] Iniciando Ollama local em modo CPU ^(OLLAMA_LLM_LIBRARY=cpu^)...
+      start "Vez - Ollama" /min cmd /c "set OLLAMA_LLM_LIBRARY=cpu&& set OLLAMA_VULKAN=0&& ""%LOCALAPPDATA%\Programs\Ollama\ollama.exe"" serve"
+      timeout /t 4 /nobreak >nul
+    ) else (
+      echo   [AVISO] Ollama nao encontrado. Operando somente com provedores em nuvem configurados.
+    )
   ) else (
-    echo   [AVISO] Ollama nao encontrado. Operando somente com provedores em nuvem configurados.
+    echo   [OK] Ollama respondendo em http://127.0.0.1:11434
   )
 ) else (
-  echo   [OK] Ollama respondendo em http://127.0.0.1:11434
+  echo   [INFO] Ollama desativado por padrao para economizar RAM ^(use VEZ_USAR_OLLAMA=1 para ativar^).
 )
 
 REM --- 6. Verifica compilacao do painel ---
@@ -81,17 +92,31 @@ REM --- 7. Sobe o painel na porta 3001 (sem duplicar e sem conflitar com porta 3
 powershell -NoProfile -ExecutionPolicy Bypass -Command "try { $c=New-Object Net.Sockets.TcpClient; $c.Connect('127.0.0.1',3001); $c.Close(); exit 0 } catch { exit 1 }"
 if not errorlevel 1 (
   echo   [OK] Painel ja esta rodando em http://localhost:3001
+  start "" http://localhost:3001
 ) else (
   echo   [INFO] Iniciando painel em http://localhost:3001 ...
   powershell -NoProfile -ExecutionPolicy Bypass -Command ^
-    "$p = Start-Process -FilePath 'cmd.exe' -ArgumentList '/c title Vez - painel ^&^& npm run start --prefix painel -- -p 3001' -WindowStyle Minimized -PassThru; Set-Content -Path '.vez-pids\painel.pid' -Value $p.Id"
+    "$dir = Join-Path (Get-Location) 'painel'; $logs = Join-Path (Get-Location) '.vez-pids'; $p = Start-Process -FilePath 'node' -ArgumentList 'node_modules/next/dist/bin/next','start','-p','3001' -WorkingDirectory $dir -WindowStyle Hidden -RedirectStandardOutput (Join-Path $logs 'painel.log') -RedirectStandardError (Join-Path $logs 'painel.err.log') -PassThru; Set-Content -Path (Join-Path $logs 'painel.pid') -Value $p.Id"
   powershell -NoProfile -ExecutionPolicy Bypass -Command ^
     "$fim=(Get-Date).AddSeconds(45); while((Get-Date) -lt $fim){ try{ $c=New-Object Net.Sockets.TcpClient; $c.Connect('127.0.0.1',3001); $c.Close(); exit 0 }catch{ Start-Sleep -Milliseconds 500 } }; exit 1"
   if errorlevel 1 (
-    echo   [AVISO] O painel demorou para responder na porta 3001.
+    echo   [AVISO] O painel demorou para responder na porta 3001. Confira .vez-pids\painel.err.log
   ) else (
     echo   [OK] Painel disponivel em http://localhost:3001
     start "" http://localhost:3001
+  )
+)
+
+REM --- 7b. Sobe o Voice Studio na porta 8090 (se o ambiente virtual estiver presente) ---
+if exist "voz\.venv\Scripts\python.exe" (
+  powershell -NoProfile -ExecutionPolicy Bypass -Command "try { $c=New-Object Net.Sockets.TcpClient; $c.Connect('127.0.0.1',8090); $c.Close(); exit 0 } catch { exit 1 }"
+  if not errorlevel 1 (
+    echo   [OK] Voice Studio ja esta rodando em http://127.0.0.1:8090
+  ) else (
+    echo   [INFO] Iniciando Voice Studio em http://127.0.0.1:8090 ...
+    powershell -NoProfile -ExecutionPolicy Bypass -Command ^
+      "$dir = Join-Path (Get-Location) 'voz'; $logs = Join-Path (Get-Location) '.vez-pids'; $py = Join-Path $dir '.venv\Scripts\python.exe'; $env:HF_HOME = Join-Path $dir 'hf_cache'; $env:PYTHONUNBUFFERED = '1'; $p = Start-Process -FilePath $py -ArgumentList 'servidor.py' -WorkingDirectory $dir -WindowStyle Hidden -RedirectStandardOutput (Join-Path $logs 'voz.log') -RedirectStandardError (Join-Path $logs 'voz.err.log') -PassThru; Set-Content -Path (Join-Path $logs 'voz.pid') -Value $p.Id"
+    echo   [OK] Voice Studio iniciado ^(logs em .vez-pids\voz.log^).
   )
 )
 

@@ -21,13 +21,25 @@ if exist ".vez-pids\painel.pid" (
 )
 taskkill /FI "WINDOWTITLE eq Vez - painel*" /T /F >nul 2>nul
 
-REM --- 2. Encerra Motor do Vez pelo titulo e trava ---
+REM --- 1b. Encerra Voice Studio do Vez pelo PID salvo ---
+if exist ".vez-pids\voz.pid" (
+  for /f "usebackq delims=" %%p in (".vez-pids\voz.pid") do (
+    echo   [INFO] Encerrando arvore do Voice Studio ^(PID %%p^)...
+    taskkill /PID %%p /T /F >nul 2>nul
+  )
+  del /q ".vez-pids\voz.pid" >nul 2>nul
+)
+
+REM --- 2. Encerra Motor do Vez pelo titulo e travas ---
 taskkill /FI "WINDOWTITLE eq Vez - motor*" /T /F >nul 2>nul
 if exist "motor\.vez.lock" (
   for /f "usebackq tokens=*" %%p in ("motor\.vez.lock") do (
     echo   [INFO] Verificando trava do motor ^(%%p^)...
   )
   del /q "motor\.vez.lock" >nul 2>nul
+)
+if exist "motor\sessao\motor.lock" (
+  del /q "motor\sessao\motor.lock" >nul 2>nul
 )
 
 REM --- 3. Encerra apenas containers vez-evolution-* (preserva todos os demais) ---
